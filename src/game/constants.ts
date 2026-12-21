@@ -1,6 +1,7 @@
 export type SpeedLevel = 'slow' | 'normal' | 'fast';
 export type GameMode = 'single' | 'host' | 'guest';
 export type ScreenId = 'menu' | 'lobby' | 'wheel' | 'game';
+export type CameraMode = 'smart' | 'full';
 
 export type PowerCardId =
   | 'raiseNet'
@@ -12,9 +13,18 @@ export type PowerCardId =
   | 'slowBall'
   | 'heavyDrop';
 
+export type BootShape = 'classic' | 'royal' | 'aero' | 'sock' | 'predator' | 'laceless';
+
 export interface GameConfig {
   name: string;
   boot: number;
+  court: number;
+  ball: number;
+  net: number;
+  speed: SpeedLevel;
+}
+
+export interface SharedMatchSettings {
   court: number;
   ball: number;
   net: number;
@@ -28,8 +38,20 @@ export interface InputState {
   shootHold: boolean;
 }
 
+export interface RosterSlot {
+  slot: number;
+  team: 0 | 1;
+  isHuman: boolean;
+  peerId: string | null;
+  name: string;
+  boot: number;
+  ready: boolean;
+  cards: PowerCardId[];
+}
+
 export interface BootStyle {
   name: string;
+  shape: BootShape;
   upperTop: string;
   upperMid: string;
   upperBot: string;
@@ -41,7 +63,7 @@ export interface BootStyle {
   laces: string;
   collar: string;
   accent: string;
-  rimGlow: string;
+  swatch: string;
 }
 
 export interface CourtStyle {
@@ -51,8 +73,6 @@ export interface CourtStyle {
   sky2: string;
   floor1: string;
   floor2: string;
-  stripeA: string;
-  stripeB: string;
   line: string;
   glass: string;
   frame: string;
@@ -104,6 +124,7 @@ export const DEFAULT_CONFIG: GameConfig = {
 export const BOOT_STYLES: BootStyle[] = [
   {
     name: 'كلاسيك أسود',
+    shape: 'classic',
     upperTop: '#3f3f46',
     upperMid: '#18181b',
     upperBot: '#09090b',
@@ -115,10 +136,11 @@ export const BOOT_STYLES: BootStyle[] = [
     laces: '#f8fafc',
     collar: '#18181b',
     accent: '#eab308',
-    rimGlow: '#00e5ff',
+    swatch: 'linear-gradient(135deg,#18181b,#ffffff)',
   },
   {
     name: 'أبيض ذهبي',
+    shape: 'royal',
     upperTop: '#ffffff',
     upperMid: '#f1f5f9',
     upperBot: '#cbd5e1',
@@ -130,10 +152,11 @@ export const BOOT_STYLES: BootStyle[] = [
     laces: '#ffffff',
     collar: '#e2e8f0',
     accent: '#d97706',
-    rimGlow: '#ffc400',
+    swatch: 'linear-gradient(135deg,#f8fafc,#d4af37)',
   },
   {
     name: 'أحمر قرمزي',
+    shape: 'aero',
     upperTop: '#ef4444',
     upperMid: '#b91c1c',
     upperBot: '#7f1d1d',
@@ -145,7 +168,55 @@ export const BOOT_STYLES: BootStyle[] = [
     laces: '#18181b',
     collar: '#18181b',
     accent: '#f87171',
-    rimGlow: '#ff2e7e',
+    swatch: 'linear-gradient(135deg,#ef4444,#111827)',
+  },
+  {
+    name: 'سماوي نيون',
+    shape: 'sock',
+    upperTop: '#22d3ee',
+    upperMid: '#0284c7',
+    upperBot: '#0c4a6e',
+    heel: '#0f172a',
+    stripe: '#e0f2fe',
+    stripeEdge: '#00e5ff',
+    sole: '#090d16',
+    soleChrome: '#38bdf8',
+    laces: '#00e5ff',
+    collar: '#0f172a',
+    accent: '#67e8f9',
+    swatch: 'linear-gradient(135deg,#00e5ff,#0f172a)',
+  },
+  {
+    name: 'أخضر زمردي',
+    shape: 'predator',
+    upperTop: '#34d399',
+    upperMid: '#059669',
+    upperBot: '#064e3b',
+    heel: '#111827',
+    stripe: '#bef264',
+    stripeEdge: '#14532d',
+    sole: '#052e16',
+    soleChrome: '#a3e635',
+    laces: '#ecfccb',
+    collar: '#064e3b',
+    accent: '#a3e635',
+    swatch: 'linear-gradient(135deg,#10b981,#064e3b)',
+  },
+  {
+    name: 'بنفسجي ملكي',
+    shape: 'laceless',
+    upperTop: '#c084fc',
+    upperMid: '#7e22ce',
+    upperBot: '#3b0764',
+    heel: '#1e1b4b',
+    stripe: '#fde047',
+    stripeEdge: '#e9d5ff',
+    sole: '#1e1b4b',
+    soleChrome: '#facc15',
+    laces: '#facc15',
+    collar: '#312e81',
+    accent: '#fde047',
+    swatch: 'linear-gradient(135deg,#a855f7,#3b0764)',
   },
 ];
 
@@ -157,14 +228,12 @@ export const COURT_STYLES: CourtStyle[] = [
     sky2: '#102447',
     floor1: '#15803d',
     floor2: '#0b3d1e',
-    stripeA: '#166534',
-    stripeB: '#15803d',
     line: 'rgba(248, 250, 252, 0.92)',
     glass: 'rgba(186, 230, 253, 0.14)',
     frame: '#1e293b',
     glow: '#86efac',
     accent: '#22c55e',
-    beamColor: 'rgba(125, 240, 255, 0.18)',
+    beamColor: 'rgba(125, 240, 255, 0.17)',
     swatch: '#16a34a',
   },
   {
@@ -174,8 +243,6 @@ export const COURT_STYLES: CourtStyle[] = [
     sky2: '#312023',
     floor1: '#b86f2c',
     floor2: '#6b3a10',
-    stripeA: '#c27834',
-    stripeB: '#b36a29',
     line: 'rgba(255, 255, 255, 0.90)',
     glass: 'rgba(253, 230, 138, 0.13)',
     frame: '#334155',
@@ -191,8 +258,6 @@ export const COURT_STYLES: CourtStyle[] = [
     sky2: '#422618',
     floor1: '#334155',
     floor2: '#1b2434',
-    stripeA: '#334155',
-    stripeB: '#2d3748',
     line: 'rgba(254, 240, 138, 0.86)',
     glass: 'rgba(148, 163, 184, 0.14)',
     frame: '#475569',
@@ -277,37 +342,57 @@ export const POWER_CARDS: PowerCardMeta[] = [
   { id: 'heavyDrop', icon: '☄️', name: 'سقوط سريع', desc: '3ث', duration: 3.0, color: '#e11d48' },
 ];
 
-export const WORLD_W = 1880;
-export const WORLD_H = 650;
+// Doubled 2v2 arena dimensions (exact match with user's 2v2 rules)
+export const WORLD_W = 3760;
+export const WORLD_H = 770;
 export const WALL_L = 36;
 export const WALL_R = WORLD_W - 36;
 export const CEIL_Y = 26;
-export const GROUND_Y = 560;
+export const GROUND_Y = 680;
 export const NET_X = WORLD_W / 2;
-export const NET_W = 16;
-export const NET_H = 168;
-export const BALL_R = 22;
-export const BOOT_SCALE = 1.2;
+export const NET_W = 18;
+export const NET_H = 182;
+export const BALL_R = 24;
+export const BOOT_SCALE = 1.24;
 export const BOOT_CAPSULE_R = 36;
 export const BOOT_Y_REST = GROUND_Y - (BOOT_CAPSULE_R + 2);
+
+export const SLOT_SPAWN_X: [number, number, number, number] = [340, 1280, 2480, 3420];
+export const SLOT_ROLES: [string, string, string, string] = [
+  'دفاع يسار',
+  'هجوم يسار',
+  'هجوم يمين',
+  'دفاع يمين',
+];
+export const SPINS_PER_PLAYER = 2;
 
 export const BALL_GRAV = 2950;
 export const FLOOR_RESTITUTION = 0.6;
 export const WALL_RESTITUTION = 0.99;
 
 export const PLAYER_SPEED_LEVELS: Record<SpeedLevel, number> = {
-  slow: 0.68,
-  normal: 0.74,
-  fast: 0.80,
+  slow: 0.72,
+  normal: 0.78,
+  fast: 0.86,
 };
 
 export const BALL_SPEED_LEVELS: Record<SpeedLevel, number> = {
-  slow: 0.50,
-  normal: 0.60,
-  fast: 0.72,
+  slow: 0.52,
+  normal: 0.62,
+  fast: 0.74,
 };
 
-export function shuffleCardIds(count = 3): PowerCardId[] {
+export function createDefaultRoster(cfg: GameConfig): RosterSlot[] {
+  const n = cfg.name.trim() || 'البطل';
+  return [
+    { slot: 0, team: 0, isHuman: true, peerId: 'HOST', name: n, boot: cfg.boot, ready: false, cards: [] },
+    { slot: 1, team: 0, isHuman: false, peerId: null, name: 'رفيق آلي', boot: (cfg.boot + 2) % BOOT_STYLES.length, ready: true, cards: [] },
+    { slot: 2, team: 1, isHuman: false, peerId: null, name: 'منافس 1', boot: (cfg.boot + 1) % BOOT_STYLES.length, ready: true, cards: [] },
+    { slot: 3, team: 1, isHuman: false, peerId: null, name: 'منافس 2', boot: (cfg.boot + 3) % BOOT_STYLES.length, ready: true, cards: [] },
+  ];
+}
+
+export function shuffleCardIds(count = SPINS_PER_PLAYER): PowerCardId[] {
   const a = POWER_CARDS.map((c) => c.id);
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -334,7 +419,7 @@ export function drawRoundRectPath(
   c.closePath();
 }
 
-const STORAGE_KEY = 'tallball_prefs_v2';
+const STORAGE_KEY = 'tallball_2v2_prefs_v1';
 
 export function loadSavedConfig(): GameConfig {
   try {

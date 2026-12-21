@@ -1,4 +1,3 @@
-import { X } from 'lucide-react';
 import { SFX } from '../game/audio';
 
 interface InstructionsModalProps {
@@ -8,62 +7,79 @@ interface InstructionsModalProps {
 
 export function InstructionsModal({ open, onClose }: InstructionsModalProps) {
   if (!open) return null;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040812]/88 p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
+          SFX.unlock();
           SFX.play('click');
           onClose();
         }
       }}
     >
-      <div className="w-full max-w-[640px] max-h-[86vh] scroll-y-touch rounded-3xl border border-white/15 bg-[#0e1730] p-5 shadow-2xl">
-        <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-3">
-          <h2 className="m-0 text-xl font-black text-cyan-300">📖 تعليمات وقوانين TALL BALL</h2>
+      <div className="w-full max-w-[680px] max-h-[86vh] overflow-y-auto rounded-3xl border border-white/15 bg-[#0e1730] p-5 shadow-2xl scroll-y-touch">
+        <div className="mb-3 flex items-center justify-between border-b border-white/15 pb-3">
+          <h2 className="m-0 text-xl font-black text-cyan-400">📖 تعليمات وقوانين TALL BALL 2 VS 2</h2>
           <button
             type="button"
             onClick={() => {
+              SFX.unlock();
               SFX.play('click');
               onClose();
             }}
-            className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
+            className="rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/20 cursor-pointer"
           >
-            <X className="h-4 w-4" />
-            إغلاق
+            ✕ إغلاق
           </button>
         </div>
 
-        <ul className="m-0 space-y-2.5 pr-4 text-sm leading-relaxed text-slate-200 list-disc">
+        <ul className="m-0 space-y-2.5 pr-5 text-sm leading-7 text-slate-200 list-disc">
           <li>
-            <strong className="text-cyan-300">فكرة اللعبة:</strong> دمج بين أسلوب هيد بول ولعبة البادل؛ ملعب طويل مقسوم بشبكة في المنتصف، وتلعب بحذاء كرة قدم واقعي في ملاعب عشب أو خشب لامع أو شوارع.
+            <span className="ml-1.5 rounded-lg bg-cyan-400/15 px-2 py-0.5 text-xs font-extrabold text-cyan-300">
+              فكرة اللعبة (2 ضد 2)
+            </span>
+            ملعب مضاعف المساحة (3760 بكسل) مقسوم بشبكة في المنتصف، يلعب فيه فريقان: لاعبان في كل نصف ملعب مع كاميرا ذكية أو كاملة!
           </li>
           <li>
-            <strong className="text-cyan-300">قانون النقطة:</strong> إذا لمست الكرة نصف ملعب اللاعب <strong>مرتين متتاليتين مباشرتين</strong> يخسر النقطة فوراً. وإذا لمست الكرة <strong>الشبكة أو الحوائط</strong> بعد اللمسة الأولى، يأخذ اللاعب <strong>فرصة لمسة أرض واحدة إضافية فقط</strong> دون خسارة النقطة. وإذا قذف الكرة <strong>ولمست أرضية نصف ملعب الخصم</strong> يبدأ العد من جديد!
+            <span className="ml-1.5 rounded-lg bg-cyan-400/15 px-2 py-0.5 text-xs font-extrabold text-cyan-300">
+              تجميع الفِرق والأونلاين
+            </span>
+            يدعم اللعب فردياً (أنت + رفيق آلي ضد 2 كمبيوتر)، أو عبر PeerJS المستقر من 2 إلى 4 لاعبين حقيقيين مع تبديل الفِرق قبل المباراة وتغيير الأحذية.
           </li>
           <li>
-            <strong className="text-cyan-300">سرعة ومرونة الكرة:</strong> تتوفر 3 سرعات متوازنة (بطيء / متوسط / سريع) مع مرونة عالية عند ارتطامها بالزجاج والأحذية وارتداد معتدل عن الأرض.
+            <span className="ml-1.5 rounded-lg bg-cyan-400/15 px-2 py-0.5 text-xs font-extrabold text-cyan-300">
+              قانون النقطة
+            </span>
+            إذا لمست الكرة نصف ملعب الفريق <strong>مرتين متتاليتين مباشرتين</strong> يخسر النقطة. لمس <strong>الشبكة أو الحوائط</strong> بعد اللمسة الأولى يمنح فرصة لمسة أرض واحدة إضافية فقط.
           </li>
           <li>
-            <strong className="text-cyan-300">الفوز والتمديد:</strong> أول لاعب يصل إلى <strong>8 نقاط</strong> يفوز. عند التعادل <strong>7 - 7</strong> يمتد الحسم تلقائياً إلى <strong>9 نقاط</strong>.
+            <span className="ml-1.5 rounded-lg bg-cyan-400/15 px-2 py-0.5 text-xs font-extrabold text-cyan-300">
+              الفوز والتمديد
+            </span>
+            أول فريق يصل إلى <strong>8 نقاط</strong> يفوز. عند التعادل <strong>7 - 7</strong> يمتد الحسم تلقائياً إلى <strong>9 نقاط</strong>.
           </li>
           <li>
-            <strong className="text-cyan-300">التحكم المتعدد:</strong> الأسهم أو A/D للحركة، القفز W/Space/السهم الأعلى، والشووت Enter/F/J (أو أزرار اللمس المتعدد).
+            <span className="ml-1.5 rounded-lg bg-cyan-400/15 px-2 py-0.5 text-xs font-extrabold text-cyan-300">
+              التحكم والكاميرا
+            </span>
+            الأسهم أو A/D للحركة، القفز W/Space/السهم الأعلى، الشووت Enter/F/J (أو أزرار اللمس). زر <strong>🎥 ذكي / كامل</strong> بأعلى الشاشة يبدل بين تتبع الكرة والملعب بالكامل.
           </li>
           <li>
-            <strong className="text-cyan-300">شووت باك:</strong> إذا كانت الكرة خلف كعب الحذاء، اضغط الشووت مع زر الاتجاه نحو ملعب الخصم لضربها من فوقك إلى ملعب المنافس!
-          </li>
-          <li>
-            <strong className="text-cyan-300">الكروت الخارقة (3 كروت):</strong> تمنحك العجلة 3 كروت قبل المباراة وتظهر أزرارها أسفل الشاشة (أو بأرقام 1 و2 و3):
-            <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs text-slate-300">
-              <span>• <strong>🧱 رفع الشبكة (3ث):</strong> حاجز مرتفع يصد الكرة.</span>
-              <span>• <strong>⚡ سرعة البرق (3ث):</strong> يسرّع حركتك.</span>
-              <span>• <strong>👻 إخفاء الكرة (3ث):</strong> يخفيها على الخصم.</span>
-              <span>• <strong>⚽ انقسام الكرة (3ث):</strong> كرتان معاً.</span>
-              <span>• <strong>🔥 شووت صاروخي (مرة):</strong> تسديدة خارقة.</span>
-              <span>• <strong>🚀 قفزة عملاقة (مرة):</strong> قفزة أعلى للضرب الساحق.</span>
-              <span>• <strong>❄️ إبطاء الكرة (3ث):</strong> يبطئها داخل نصف ملعبك.</span>
-              <span>• <strong>☄️ سقوط سريع (3ث):</strong> هبوط سريع في ملعب الخصم.</span>
+            <span className="ml-1.5 rounded-lg bg-cyan-400/15 px-2 py-0.5 text-xs font-extrabold text-cyan-300">
+              الكروت الخارقة (لفّتان لكل لاعب)
+            </span>
+            تمنحك العجلة <strong>قوتين</strong> (مجموع <strong>4 كروت</strong> لكل فريق)، تُفعّل أسفل الشاشة أو بأرقام <strong>1 و 2</strong>:
+            <div className="mt-1.5 grid grid-cols-1 gap-1 pr-2 text-xs text-slate-300 sm:grid-cols-2">
+              <div>• <strong>🧱 رفع الشبكة (3ث):</strong> حاجز مرتفع يصد كرة الخصم.</div>
+              <div>• <strong>⚡ سرعة البرق (3ث):</strong> يسرّع حركة حذائك.</div>
+              <div>• <strong>👻 إخفاء الكرة (3ث):</strong> يخفي الكرة على الفريق الخصم.</div>
+              <div>• <strong>⚽ انقسام الكرة (3ث):</strong> كرتان معاً في الملعب.</div>
+              <div>• <strong>🔥 شووت صاروخي (مرة):</strong> تسديدة خارقة مضاعفة.</div>
+              <div>• <strong>🚀 قفزة عملاقة (مرة):</strong> قفزة أعلى للضرب الساحق.</div>
+              <div>• <strong>❄️ إبطاء الكرة (3ث):</strong> يبطئ الكرة بنصف ملعبك.</div>
+              <div>• <strong>☄️ سقوط سريع (3ث):</strong> هبوط سريع في نصف ملعب الخصم.</div>
             </div>
           </li>
         </ul>

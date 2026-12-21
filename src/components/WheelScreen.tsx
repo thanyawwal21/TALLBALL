@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { POWER_CARDS, type PowerCardId, type PowerCardMeta } from '../game/constants';
+import { POWER_CARDS, SPINS_PER_PLAYER, type PowerCardId, type PowerCardMeta } from '../game/constants';
 import { SFX } from '../game/audio';
 
 interface WheelScreenProps {
   statusText: string;
+  spinsPerPlayer?: number;
   onCardsComplete: (cards: PowerCardId[]) => void;
 }
 
@@ -16,7 +17,11 @@ function shuffleSegments(): PowerCardMeta[] {
   return a;
 }
 
-export function WheelScreen({ statusText, onCardsComplete }: WheelScreenProps) {
+export function WheelScreen({
+  statusText,
+  spinsPerPlayer = SPINS_PER_PLAYER,
+  onCardsComplete,
+}: WheelScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [picked, setPicked] = useState<PowerCardId[]>([]);
   const [isSpinning, setIsSpinning] = useState(false);
@@ -55,7 +60,7 @@ export function WheelScreen({ statusText, onCardsComplete }: WheelScreenProps) {
     const R = 160;
     wCtx.clearRect(0, 0, 380, 380);
 
-    // Outer metallic glowing stadium bezel
+    // Outer metallic glowing bezel
     const rimGrad = wCtx.createRadialGradient(cx, cy, R, cx, cy, R + 24);
     rimGrad.addColorStop(0, '#1e293b');
     rimGrad.addColorStop(0.55, '#0f172a');
@@ -65,7 +70,7 @@ export function WheelScreen({ statusText, onCardsComplete }: WheelScreenProps) {
     wCtx.fillStyle = rimGrad;
     wCtx.fill();
 
-    // Orbiting stadium marquee bulbs around perimeter
+    // Orbiting stadium marquee bulbs
     const bulbCount = 16;
     for (let i = 0; i < bulbCount; i++) {
       const a = (i * Math.PI * 2) / bulbCount;
@@ -164,8 +169,8 @@ export function WheelScreen({ statusText, onCardsComplete }: WheelScreenProps) {
 
           const nextPicked = [...pickedRef.current, won.id];
           setPicked(nextPicked);
-          if (nextPicked.length >= 3) {
-            onCompleteRef.current(nextPicked.slice(0, 3));
+          if (nextPicked.length >= spinsPerPlayer) {
+            onCompleteRef.current(nextPicked.slice(0, spinsPerPlayer));
           }
         }
       }
@@ -179,7 +184,7 @@ export function WheelScreen({ statusText, onCardsComplete }: WheelScreenProps) {
     };
 
     st.rafId = requestAnimationFrame(tick);
-  }, [drawWheel]);
+  }, [drawWheel, spinsPerPlayer]);
 
   // Keep segments stable on mount (no visual jump when spinning starts!)
   useEffect(() => {
@@ -199,7 +204,7 @@ export function WheelScreen({ statusText, onCardsComplete }: WheelScreenProps) {
   const triggerSpin = useCallback(
     (initialVel: number) => {
       const st = stateRef.current;
-      if (st.spinning || pickedRef.current.length >= 3) return;
+      if (st.spinning || pickedRef.current.length >= spinsPerPlayer) return;
       st.spinning = true;
       setIsSpinning(true);
       const jitter = 0.88 + Math.random() * 0.36;
@@ -209,7 +214,7 @@ export function WheelScreen({ statusText, onCardsComplete }: WheelScreenProps) {
       st.friction = 0.948 + Math.random() * 0.013;
       startLoop();
     },
-    [startLoop]
+    [spinsPerPlayer, startLoop]
   );
 
   const getPointerAngle = (e: { clientX: number; clientY: number }) => {
@@ -254,19 +259,22 @@ export function WheelScreen({ statusText, onCardsComplete }: WheelScreenProps) {
     };
   }, [triggerSpin]);
 
-  const rem = 3 - picked.length;
+  const rem = spinsPerPlayer - picked.length;
 
   return (
     <section className="fixed inset-0 z-10 flex flex-col items-center justify-center px-3 py-14 scroll-y-touch">
-      <div className="menu-glass w-full max-w-[680px] rounded-3xl p-5 flex flex-col items-center gap-3">
+      <div className="menu-glass w-full max-w-[660px] rounded-3xl p-5 flex flex-col items-center gap-3">
         <h2 className="m-0 text-2xl font-black text-amber-400">🎡 عجلة القوى الخارقة</h2>
         <div className="text-sm font-bold text-slate-200 text-center">
           {rem > 0
-            ? `أدر العجلة باللمس أو أوتوماتيك (متبقي ${rem} ${rem === 1 ? 'لفة' : 'لفات'})`
-            : 'تم اختيار 3 كروت قوى!'}
+            ? `أدر العجلة باللمس أو أوتوماتيك (متبقي ${rem === 2 ? 'لفّتان' : 'لفة واحدة'} — لكل لاعب قوتان)`
+            : 'تم اختيار قوتيك بنجاح!'}
         </div>
 
-        <div className="relative flex items-center justify-center" style={{ width: 'min(320px, 74vw, 44vh)', height: 'min(320px, 74vw, 44vh)' }}>
+        <div
+          className="relative flex items-center justify-center"
+          style={{ width: 'min(320px, 74vw, 44vh)', height: 'min(320px, 74vw, 44vh)' }}
+        >
           <div
             className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-10"
             style={{
@@ -284,7 +292,7 @@ export function WheelScreen({ statusText, onCardsComplete }: WheelScreenProps) {
             height={380}
             onPointerDown={(e) => {
               const st = stateRef.current;
-              if (st.spinning || pickedRef.current.length >= 3) return;
+              if (st.spinning || pickedRef.current.length >= spinsPerPlayer) return;
               SFX.unlock();
               st.dragActive = true;
               st.lastAngle = getPointerAngle(e);
@@ -310,14 +318,14 @@ export function WheelScreen({ statusText, onCardsComplete }: WheelScreenProps) {
           🎲 تدوير أوتوماتيك
         </button>
 
-        <div className="grid w-full grid-cols-3 gap-2">
-          {[0, 1, 2].map((i) => {
+        <div className="grid w-full grid-cols-2 gap-2.5">
+          {Array.from({ length: spinsPerPlayer }).map((_, i) => {
             const cid = picked[i];
             const meta = cid ? POWER_CARDS.find((c) => c.id === cid) : null;
             return (
               <div
                 key={i}
-                className={`rounded-xl border px-2.5 py-2 text-center text-xs font-bold transition ${
+                className={`rounded-xl border px-3 py-2.5 text-center text-xs sm:text-sm font-bold transition ${
                   meta
                     ? 'border-amber-400 bg-amber-400/15 text-white'
                     : 'border-white/15 bg-black/35 text-slate-300'

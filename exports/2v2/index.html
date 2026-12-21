@@ -1,0 +1,1558 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>TALL BALL 2 VS 2 — بطولة الثنائيات</title>
+  <meta name="description" content="لعبة TALL BALL 2 VS 2 — بطولة الثنائيات على ملعب مضاعف مع 6 أحذية، كروت خارقة، لعب أونلاين PeerJS وموسيقى متفاعلة." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800;900&family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #050a18;
+      --panel: rgba(8, 14, 30, 0.78);
+      --border: rgba(255, 255, 255, 0.14);
+      --accent: #00e5ff;
+      --gold: #ffc400;
+      --green: #00e676;
+      --danger: #fb7185;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: #f8fafc;
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    input, textarea { user-select: text; -webkit-user-select: text; font-family: inherit; }
+    button { font-family: inherit; cursor: pointer; }
+    .hidden { display: none !important; }
+    .font-display { font-family: 'Barlow Condensed', 'Cairo', system-ui, sans-serif; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Live 2v2 silhouette backdrop */
+    #bgWrap { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+    #bgCanvas { width: 100%; height: 100%; display: block; }
+    #bgTint {
+      position: fixed; inset: 0; z-index: 1; pointer-events: none;
+      background: radial-gradient(circle at 50% 44%, rgba(5,10,24,0.18) 0%, rgba(3,6,16,0.68) 100%);
+      transition: background 0.25s ease;
+    }
+    #bgTint.dim {
+      background: radial-gradient(circle at 50% 44%, rgba(5,10,24,0.52) 0%, rgba(3,6,16,0.84) 100%);
+    }
+
+    /* Top bar */
+    #topBar {
+      position: fixed; top: 10px; right: 12px; left: 12px; z-index: 30;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      pointer-events: none;
+    }
+    .top-group { display: flex; align-items: center; gap: 6px; pointer-events: auto; }
+    .chip-btn {
+      background: rgba(9, 15, 34, 0.86); color: #f8fafc;
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 6px 11px; font-size: 12px; font-weight: 800;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .chip-btn:hover { background: rgba(255,255,255,0.14); }
+    .chip-btn.active { border-color: rgba(0,229,255,0.5); background: rgba(0,229,255,0.18); color: #a5f3fc; }
+
+    /* Overlay screens */
+    .screen {
+      position: fixed; inset: 0; z-index: 10;
+      display: flex; align-items: center; justify-content: center;
+      padding: 56px 12px 20px; overflow-y: auto; touch-action: pan-y;
+    }
+    .glass {
+      width: 100%; max-width: 800px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 26px;
+      padding: 20px;
+      box-shadow: 0 28px 80px rgba(0,0,0,0.58), inset 0 1px 0 rgba(255,255,255,0.12);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    }
+    .brand-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .brand-title {
+      margin: 0; font-size: clamp(34px, 7vw, 48px); line-height: 1; font-weight: 900; letter-spacing: 0.03em;
+      background: linear-gradient(90deg, #00e5ff, #ffffff 48%, #ffc400);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .badge-2v2 {
+      background: linear-gradient(270deg, #ffc400, #f97316); color: #090d16;
+      font-size: 12px; font-weight: 900; padding: 3px 10px; border-radius: 8px;
+    }
+    .sub-text { margin: 4px 0 0; font-size: 12px; font-weight: 700; color: #cbd5e1; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .grid-boots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+    .span-2 { grid-column: span 2; }
+    @media (max-width: 680px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .span-2 { grid-column: span 1; }
+      .grid-boots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .field-label { display: block; font-size: 12px; font-weight: 800; color: #67e8f9; margin-bottom: 5px; }
+    .txt-input {
+      width: 100%; background: rgba(0,0,0,0.42); color: #fff;
+      border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
+      font-size: 14px; font-weight: 700; outline: none;
+    }
+    .txt-input:focus { border-color: var(--accent); }
+    .opt-btn {
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      background: rgba(0,0,0,0.32); color: #cbd5e1;
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 12px;
+      padding: 8px 6px; font-size: 11px; font-weight: 800; transition: 0.14s;
+    }
+    .opt-btn.sel { border-color: var(--accent); background: rgba(0,229,255,0.2); color: #fff; }
+    .swatch { width: 13px; height: 13px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.55); flex-shrink: 0; }
+
+    .cta-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+    @media (max-width: 560px) { .cta-row { grid-template-columns: 1fr; } }
+    .btn-primary {
+      border: none; border-radius: 16px; padding: 13px 16px; font-size: 14px; font-weight: 900; color: #06101f;
+      background: linear-gradient(270deg, #22d3ee, #0ea5e9);
+      box-shadow: 0 8px 24px rgba(0,229,255,0.24);
+    }
+    .btn-gold {
+      border: none; border-radius: 16px; padding: 13px 16px; font-size: 14px; font-weight: 900; color: #090d16;
+      background: linear-gradient(270deg, #ffc400, #f97316);
+      box-shadow: 0 8px 24px rgba(255,196,0,0.24);
+    }
+    .btn-green {
+      border: none; border-radius: 16px; padding: 12px 22px; font-size: 14px; font-weight: 900; color: #04131c;
+      background: linear-gradient(270deg, #34d399, #22d3ee);
+      box-shadow: 0 8px 24px rgba(16,185,129,0.25);
+    }
+    .btn-primary:active, .btn-gold:active, .btn-green:active { transform: scale(0.98); }
+
+    /* Lobby */
+    .peer-box {
+      background: rgba(0,0,0,0.36); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+      margin-bottom: 12px;
+    }
+    .code-badge {
+      font-family: 'Barlow Condensed', sans-serif; font-size: 24px; font-weight: 900; letter-spacing: 0.1em;
+      color: #67e8f9; background: rgba(0,229,255,0.12); border: 1px solid rgba(0,229,255,0.45);
+      border-radius: 12px; padding: 2px 12px;
+    }
+    .team-col { border-radius: 18px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .team-blue { background: rgba(0,229,255,0.08); border: 1px solid rgba(0,229,255,0.32); }
+    .team-gold { background: rgba(255,196,0,0.08); border: 1px solid rgba(255,196,0,0.32); }
+    .slot-card {
+      background: rgba(0,0,0,0.36); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 14px; padding: 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .slot-card.me { border-color: rgba(0,230,118,0.68); background: rgba(0,230,118,0.12); }
+    .slot-card.swap { border-color: var(--gold); background: rgba(255,196,0,0.16); }
+    .slot-btn {
+      background: rgba(255,255,255,0.1); color: #f8fafc; border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 10px; padding: 5px 9px; font-size: 11px; font-weight: 800;
+    }
+    .slot-btn.gold { background: var(--gold); color: #090d16; border-color: #fde68a; }
+    .slot-btn.cyan { background: rgba(0,229,255,0.16); color: #a5f3fc; border-color: rgba(0,229,255,0.45); }
+    .slot-btn:disabled { opacity: 0.42; cursor: default; }
+
+    /* Wheel */
+    #wheelCanvasWrap { position: relative; width: min(320px, 74vw, 44vh); height: min(320px, 74vw, 44vh); margin: 4px auto; }
+    #wheelPointer {
+      position: absolute; top: -10px; left: 50%; transform: translateX(-50%); z-index: 5;
+      width: 0; height: 0; border-left: 15px solid transparent; border-right: 15px solid transparent;
+      border-top: 28px solid var(--gold); filter: drop-shadow(0 4px 10px rgba(255,196,0,0.65));
+    }
+    #wheelCanvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+    .picked-card {
+      background: rgba(0,0,0,0.36); border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 12px; padding: 9px; text-align: center; font-size: 13px; font-weight: 800; color: #cbd5e1;
+    }
+    .picked-card.done { border-color: var(--gold); background: rgba(255,196,0,0.15); color: #fff; }
+
+    /* Game screen */
+    #gameScreen { position: fixed; inset: 0; z-index: 20; }
+    #gameCanvas { width: 100%; height: 100%; display: block; touch-action: none; }
+    #gameHud {
+      position: fixed; top: 8px; right: 10px; left: 10px; z-index: 30;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+      pointer-events: none;
+    }
+    #hudCenter { display: flex; align-items: center; justify-content: center; gap: 10px; flex: 1; max-width: 780px; }
+    .hud-team { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+    .hud-team.blue { align-items: flex-end; }
+    .hud-team.gold { align-items: flex-start; }
+    @media (max-width: 620px) { .hud-team { display: none; } }
+    .hud-names { font-size: 11px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .hud-cards { display: flex; gap: 4px; margin-top: 2px; }
+    .hud-card-ic {
+      width: 24px; height: 24px; border-radius: 7px; font-size: 12px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(10,20,44,0.92); border: 1px solid rgba(255,255,255,0.22);
+    }
+    .hud-card-ic.used { opacity: 0.32; }
+    #scoreBox {
+      display: flex; align-items: center; gap: 12px;
+      background: rgba(7,13,30,0.92); border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 16px; padding: 4px 14px; box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+    }
+    .score-num { font-family: 'Barlow Condensed', sans-serif; font-size: 30px; font-weight: 900; line-height: 1; }
+    #banner {
+      position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 32;
+      background: rgba(7,13,30,0.92); border: 1px solid rgba(255,196,0,0.55);
+      border-radius: 16px; padding: 8px 20px; font-size: 18px; font-weight: 900; color: #fde68a;
+      pointer-events: none; white-space: nowrap;
+    }
+
+    /* Bottom powers & controls */
+    #bottomPowers {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 30;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .power-btn {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(9,15,34,0.92); color: #fff;
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 14px;
+      padding: 8px 12px; font-size: 12px; font-weight: 900;
+    }
+    .power-btn.active { border-color: var(--gold); background: rgba(255,196,0,0.24); }
+    .power-btn:disabled { opacity: 0.35; cursor: default; }
+    .power-key { background: rgba(255,255,255,0.16); border-radius: 5px; padding: 1px 5px; font-size: 10px; color: #a5f3fc; }
+
+    #touchControls {
+      position: fixed; bottom: 12px; right: 12px; left: 12px; z-index: 28;
+      display: flex; align-items: flex-end; justify-content: space-between;
+      pointer-events: none; direction: ltr;
+    }
+    .ctrl-grp { display: flex; gap: 8px; pointer-events: auto; }
+    .ctrl-btn {
+      position: relative; overflow: hidden;
+      width: 62px; height: 54px; border-radius: 15px;
+      background: rgba(9,15,34,0.84); border: 1px solid rgba(255,255,255,0.22); color: #fff;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 19px; font-weight: 900; touch-action: none;
+    }
+    .ctrl-btn.jump { border-color: rgba(0,230,118,0.4); color: #6ee7b7; }
+    .ctrl-btn.shoot { width: 76px; border-color: rgba(255,196,0,0.48); color: #fde68a; }
+    .ctrl-btn.pressed { transform: scale(0.92); background: rgba(0,229,255,0.42); border-color: var(--accent); }
+    .ctrl-btn.jump.pressed { background: rgba(0,230,118,0.42); border-color: var(--green); }
+    .ctrl-btn.shoot.pressed { background: rgba(255,196,0,0.38); border-color: var(--gold); }
+    #chargeFill {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+      background: rgba(255,196,0,0.38); pointer-events: none;
+    }
+    .ctrl-lbl { font-size: 9px; font-weight: 800; opacity: 0.85; position: relative; z-index: 2; }
+
+    @media (max-width: 680px) and (orientation: portrait) {
+      #bottomPowers { flex-direction: column; gap: 4px; bottom: 6px; }
+      .power-btn { padding: 4px 10px; font-size: 11px; }
+      .power-name { display: none; }
+    }
+    @media (max-height: 500px) and (orientation: landscape) {
+      .ctrl-btn { width: 54px; height: 44px; font-size: 16px; }
+      .ctrl-btn.shoot { width: 64px; }
+      .ctrl-lbl { display: none; }
+    }
+
+    /* Modals */
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 50;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(4,8,18,0.84); padding: 14px;
+    }
+    .modal-card {
+      width: 100%; max-width: 640px; max-height: 86vh; overflow-y: auto;
+      background: #0d162e; border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 24px; padding: 20px; box-shadow: 0 24px 64px rgba(0,0,0,0.65);
+    }
+  </style>
+</head>
+<body>
+  <!-- Live 2v2 Silhouette Backdrop -->
+  <div id="bgWrap"><canvas id="bgCanvas"></canvas></div>
+  <div id="bgTint"></div>
+
+  <!-- Top bar (menu / lobby / wheel) -->
+  <header id="topBar">
+    <div class="top-group">
+      <button id="btnHomeTop" class="chip-btn hidden">🏠 القائمة</button>
+      <button id="btnHelp" class="chip-btn">📖 التعليمات</button>
+    </div>
+    <div class="top-group">
+      <button id="btnMusicTop" class="chip-btn active">🎵 موسيقى</button>
+      <button id="btnMuteTop" class="chip-btn">🔊 الصوت</button>
+    </div>
+  </header>
+
+  <!-- MENU -->
+  <section id="menuScreen" class="screen">
+    <div class="glass">
+      <div class="brand-row">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <h1 class="brand-title font-display">TALL BALL</h1>
+            <span class="badge-2v2">2 VS 2</span>
+          </div>
+          <p class="sub-text">بطولة الثنائيات — ملعب مضاعف، 6 أحذية، كروت خارقة وموسيقى متفاعلة</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label class="field-label" for="playerName">اسم اللاعب</label>
+          <input id="playerName" class="txt-input" maxlength="14" placeholder="البطل" />
+        </div>
+        <div>
+          <span class="field-label">سرعة اللعب</span>
+          <div id="speedOpts" class="grid-3"></div>
+        </div>
+        <div class="span-2">
+          <span class="field-label">تصميم الحذاء (6 أشكال مختلفة)</span>
+          <div id="bootOpts" class="grid-boots"></div>
+        </div>
+        <div>
+          <span class="field-label">الأرضية</span>
+          <div id="courtOpts" class="grid-3"></div>
+        </div>
+        <div>
+          <span class="field-label">نوع الكرة</span>
+          <div id="ballOpts" class="grid-3"></div>
+        </div>
+        <div class="span-2">
+          <span class="field-label">الشبكة</span>
+          <div id="netOpts" class="grid-3"></div>
+        </div>
+      </div>
+
+      <div class="cta-row">
+        <button id="btnSingle" class="btn-primary">🤖 فردي (مع رفيق ضد 2 كمبيوتر)</button>
+        <button id="btnOnline" class="btn-gold">🌐 أونلاين PeerJS (2 إلى 4 لاعبين)</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- LOBBY -->
+  <section id="lobbyScreen" class="screen hidden">
+    <div class="glass">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        <div>
+          <h2 id="lobbyTitle" style="margin:0;font-size:20px;color:#ffc400">تشكيل الثنائيات</h2>
+          <div id="lobbyCounts" style="font-size:12px;font-weight:700;color:#cbd5e1;margin-top:2px"></div>
+        </div>
+        <div id="lobbyHint" style="font-size:11px;font-weight:700;color:#94a3b8"></div>
+      </div>
+
+      <div id="peerBox" class="peer-box hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-size:12px;font-weight:800;color:#cbd5e1">كود الغرفة:</span>
+            <span id="roomCodeTxt" class="code-badge">TB----</span>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button id="btnCopyCode" class="chip-btn">📋 نسخ</button>
+            <button id="btnNewCode" class="chip-btn">🔄 كود جديد</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="joinInput" class="txt-input" style="flex:1;min-width:190px;padding:8px 12px" maxlength="8" placeholder="أدخل كود غرفة صديقك (مثال: TB1234)" />
+          <button id="btnJoinRoom" class="btn-primary" style="padding:8px 16px;font-size:12px">دخول للغرفة</button>
+        </div>
+        <div id="netStatusTxt" style="font-size:12px;font-weight:800;color:#a5f3fc">جاري تجهيز الغرفة...</div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:14px">
+        <div class="team-col team-blue">
+          <div style="font-size:14px;font-weight:900;color:#67e8f9">🔵 الفريق الأزرق (يسار)</div>
+          <div id="team0Slots" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+        <div class="team-col team-gold">
+          <div style="font-size:14px;font-weight:900;color:#fcd34d">🟡 الفريق الذهبي (يمين)</div>
+          <div id="team1Slots" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <button id="btnLobbyBack" class="chip-btn" style="padding:11px 18px">رجوع للقائمة</button>
+        <button id="btnStartLobby" class="btn-green" style="flex:1;max-width:320px">🎡 بدء المباراة وعجلة القوى</button>
+        <div id="guestWaitMsg" class="hidden" style="font-size:12px;font-weight:800;color:#a5f3fc;padding:10px 14px;border:1px solid rgba(0,229,255,0.3);border-radius:14px;background:rgba(0,229,255,0.1)">بانتظار المضيف لبدء المباراة...</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WHEEL -->
+  <section id="wheelScreen" class="screen hidden">
+    <div class="glass" style="max-width:650px;text-align:center">
+      <h2 style="margin:0;font-size:23px;color:#ffc400">🎡 عجلة القوى الخارقة</h2>
+      <div id="wheelSub" style="font-size:13px;font-weight:700;color:#e2e8f0;margin:6px 0">أدر العجلة مرتين لاختيار قوتيك</div>
+      <div id="wheelCanvasWrap">
+        <div id="wheelPointer"></div>
+        <canvas id="wheelCanvas" width="380" height="380"></canvas>
+      </div>
+      <button id="btnAutoSpin" class="btn-gold" style="padding:9px 22px;font-size:13px;margin:8px 0 12px">🎲 تدوير أوتوماتيك</button>
+      <div class="grid-2" style="gap:8px;margin-bottom:10px">
+        <div id="pickedCard0" class="picked-card">كرت 1: ؟</div>
+        <div id="pickedCard1" class="picked-card">كرت 2: ؟</div>
+      </div>
+      <div id="wheelStatus" style="font-size:13px;font-weight:800;color:#67e8f9;min-height:20px"></div>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <div id="gameScreen" class="hidden">
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="gameHud">
+      <div class="top-group">
+        <button id="btnGameHome" class="chip-btn">🏠</button>
+        <button id="btnCamera" class="chip-btn active">🎥 ذكي</button>
+      </div>
+      <div id="hudCenter">
+        <div class="hud-team blue">
+          <div id="hudT0Names" class="hud-names" style="color:#67e8f9"></div>
+          <div id="hudT0Cards" class="hud-cards"></div>
+        </div>
+        <div id="scoreBox">
+          <span id="score0" class="score-num tabular" style="color:#67e8f9">0</span>
+          <div style="text-align:center;line-height:1.15">
+            <div id="targetLbl" style="font-size:10px;font-weight:900;color:#fcd34d">الفوز: 8</div>
+            <div id="rttLbl" class="tabular" style="font-size:9px;font-weight:800;color:#6ee7b7"></div>
+          </div>
+          <span id="score1" class="score-num tabular" style="color:#fcd34d">0</span>
+        </div>
+        <div class="hud-team gold">
+          <div id="hudT1Names" class="hud-names" style="color:#fcd34d"></div>
+          <div id="hudT1Cards" class="hud-cards"></div>
+        </div>
+      </div>
+      <div class="top-group">
+        <button id="btnMusicGame" class="chip-btn active">🎵</button>
+        <button id="btnMuteGame" class="chip-btn">🔊</button>
+      </div>
+    </div>
+
+    <div id="banner" class="hidden"></div>
+
+    <div id="bottomPowers"></div>
+
+    <div id="touchControls">
+      <div class="ctrl-grp">
+        <button class="ctrl-btn" data-ctrl="left"><span>◀</span><span class="ctrl-lbl">يسار</span></button>
+        <button class="ctrl-btn" data-ctrl="right"><span>▶</span><span class="ctrl-lbl">يمين</span></button>
+      </div>
+      <div class="ctrl-grp">
+        <button class="ctrl-btn jump" data-ctrl="jump"><span>▲</span><span class="ctrl-lbl">قفز</span></button>
+        <button class="ctrl-btn shoot" data-ctrl="shootHold">
+          <span id="chargeFill"></span>
+          <span style="position:relative;z-index:2">⚽</span>
+          <span class="ctrl-lbl">شووت</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MATCH OVER MODAL -->
+  <div id="overModal" class="modal-bg hidden">
+    <div class="modal-card" style="max-width:410px;text-align:center">
+      <div style="font-size:42px">🏆</div>
+      <h2 id="overTitle" style="margin:6px 0 4px;font-size:24px;font-weight:900"></h2>
+      <div id="overNames" style="font-size:14px;font-weight:700;color:#cbd5e1"></div>
+      <div id="overScore" class="font-display tabular" style="font-size:42px;font-weight:900;margin:14px 0"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button id="btnPlayAgain" class="btn-gold" style="flex:1">🔄 مباراة جديدة</button>
+        <button id="btnOverMenu" class="chip-btn" style="flex:1;padding:12px">🏠 القائمة</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- INSTRUCTIONS MODAL -->
+  <div id="helpModal" class="modal-bg hidden">
+    <div class="modal-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.14);padding-bottom:10px;margin-bottom:12px">
+        <h2 style="margin:0;font-size:19px;color:#00e5ff">📖 قوانين وتعليمات TALL BALL 2 VS 2</h2>
+        <button id="btnCloseHelp" class="chip-btn">✕ إغلاق</button>
+      </div>
+      <ul style="margin:0;padding-right:20px;font-size:13.5px;line-height:1.95;color:#e2e8f0">
+        <li><strong>ملعب مضاعف (2 ضد 2):</strong> عرض 3760 بكسل مع شبكة بالمنتصف وفريقين (الأزرق يسار ضد الذهبي يمين).</li>
+        <li><strong>الأونلاين (PeerJS):</strong> من 2 إلى 4 لاعبين حقيقيين مع استبدال تلقائي بالكمبيوتر إذا انقطع أي لاعب أثناء المباراة.</li>
+        <li><strong>قانون النقطة:</strong> لمستين أرض متتاليتين في نفس النصف = نقطة للخصم. لمس الشبكة أو الحائط يمنح فرصة لمسة أرض إضافية واحدة.</li>
+        <li><strong>الفوز:</strong> أول فريق يصل إلى <strong>8 نقاط</strong> يفوز. عند التعادل <strong>7-7</strong> يمتد الحسم إلى <strong>9 نقاط</strong>.</li>
+        <li><strong>التحكم والكاميرا:</strong> الأسهم أو A/D للحركة، W/Space/أعلى للقفز، Enter/F/J للشووت، مفاتيح 1 و 2 لتفعيل الكروت، وزر <strong>🎥 ذكي/كامل</strong> أعلى الشاشة.</li>
+      </ul>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ==================== CONSTANTS & PRESETS ==================== */
+  const WORLD_W = 3760, WORLD_H = 770;
+  const WALL_L = 36, WALL_R = WORLD_W - 36, CEIL_Y = 26, GROUND_Y = 680;
+  const NET_X = WORLD_W / 2, NET_W = 18, NET_H = 182;
+  const BALL_R = 24, BOOT_SCALE = 1.24, BOOT_CAPSULE_R = 36;
+  const BOOT_Y_REST = GROUND_Y - (BOOT_CAPSULE_R + 2);
+  const SLOT_SPAWN_X = [340, 1280, 2480, 3420];
+  const SLOT_ROLES = ['دفاع يسار', 'هجوم يسار', 'هجوم يمين', 'دفاع يمين'];
+  const SPINS_PER_PLAYER = 2;
+  const BALL_GRAV = 2950, FLOOR_REST = 0.6, WALL_REST = 0.99;
+  const PLAYER_SPEED = { slow: 0.72, normal: 0.78, fast: 0.86 };
+  const BALL_SPEED = { slow: 0.52, normal: 0.62, fast: 0.74 };
+  const STORAGE_KEY = 'tallball_2v2_prefs_v1';
+
+  const BOOT_STYLES = [
+    { name: 'كلاسيك أسود', shape: 'classic', top: '#3f3f46', mid: '#18181b', bot: '#09090b', heel: '#27272a', stripe: '#f8fafc', sole: '#111827', chrome: '#94a3b8', laces: '#f8fafc', swatch: 'linear-gradient(135deg,#18181b,#fff)' },
+    { name: 'أبيض ذهبي', shape: 'royal', top: '#ffffff', mid: '#f1f5f9', bot: '#cbd5e1', heel: '#d4af37', stripe: '#b45309', sole: '#1e293b', chrome: '#f59e0b', laces: '#ffffff', swatch: 'linear-gradient(135deg,#f8fafc,#d4af37)' },
+    { name: 'أحمر قرمزي', shape: 'aero', top: '#ef4444', mid: '#b91c1c', bot: '#7f1d1d', heel: '#18181b', stripe: '#f8fafc', sole: '#0f172a', chrome: '#cbd5e1', laces: '#18181b', swatch: 'linear-gradient(135deg,#ef4444,#111827)' },
+    { name: 'سماوي نيون', shape: 'sock', top: '#22d3ee', mid: '#0284c7', bot: '#0c4a6e', heel: '#0f172a', stripe: '#e0f2fe', sole: '#090d16', chrome: '#38bdf8', laces: '#00e5ff', swatch: 'linear-gradient(135deg,#00e5ff,#0f172a)' },
+    { name: 'أخضر زمردي', shape: 'predator', top: '#34d399', mid: '#059669', bot: '#064e3b', heel: '#111827', stripe: '#bef264', sole: '#052e16', chrome: '#a3e635', laces: '#ecfccb', swatch: 'linear-gradient(135deg,#10b981,#064e3b)' },
+    { name: 'بنفسجي ملكي', shape: 'laceless', top: '#c084fc', mid: '#7e22ce', bot: '#3b0764', heel: '#1e1b4b', stripe: '#fde047', sole: '#1e1b4b', chrome: '#facc15', laces: '#facc15', swatch: 'linear-gradient(135deg,#a855f7,#3b0764)' }
+  ];
+
+  const COURT_STYLES = [
+    { name: 'عشب طبيعي', sky1: '#050b18', sky2: '#102447', f1: '#15803d', f2: '#0b3d1e', accent: '#22c55e', beam: 'rgba(125,240,255,0.16)', swatch: '#16a34a' },
+    { name: 'خشب لامع', sky1: '#140f17', sky2: '#312023', f1: '#b86f2c', f2: '#6b3a10', accent: '#f59e0b', beam: 'rgba(254,235,165,0.18)', swatch: '#c27834' },
+    { name: 'ملعب شارع', sky1: '#181413', sky2: '#422618', f1: '#334155', f2: '#1b2434', accent: '#f97316', beam: 'rgba(251,146,60,0.19)', swatch: '#475569' }
+  ];
+
+  const BALL_STYLES = [
+    { name: 'بادل وبرية', main: '#d9f99d', shade: '#84cc16', seam: '#fff', glow: '#bef264', swatch: '#d9f99d' },
+    { name: 'كرة قدم', main: '#f8fafc', shade: '#94a3b8', seam: '#1e293b', glow: '#38bdf8', swatch: 'linear-gradient(135deg,#fff,#111)' },
+    { name: 'شوارع جلد', main: '#ea580c', shade: '#7c2d12', seam: '#1c1917', glow: '#fb923c', swatch: '#ea580c' }
+  ];
+
+  const NET_STYLES = [
+    { name: 'قماش أسود', post: '#1e293b', mesh: 'rgba(15,23,42,0.82)', tape: '#f8fafc', swatch: '#1e293b' },
+    { name: 'أبيض كلاسيك', post: '#cbd5e1', mesh: 'rgba(248,250,252,0.78)', tape: '#ffffff', swatch: '#f8fafc' },
+    { name: 'سلك معدني', post: '#475569', mesh: 'rgba(203,213,225,0.75)', tape: '#facc15', swatch: '#94a3b8' }
+  ];
+
+  const POWER_CARDS = [
+    { id: 'raiseNet', icon: '🧱', name: 'رفع الشبكة', desc: '3ث', color: '#ef4444' },
+    { id: 'speed', icon: '⚡', name: 'سرعة البرق', desc: '3ث', color: '#00e5ff' },
+    { id: 'invis', icon: '👻', name: 'إخفاء الكرة', desc: '3ث', color: '#a855f7' },
+    { id: 'powerShot', icon: '🔥', name: 'شووت صاروخي', desc: 'مرة', color: '#f97316' },
+    { id: 'split', icon: '⚽', name: 'انقسام الكرة', desc: '3ث', color: '#10b981' },
+    { id: 'highJump', icon: '🚀', name: 'قفزة عملاقة', desc: 'مرة', color: '#eab308' },
+    { id: 'slowBall', icon: '❄️', name: 'إبطاء الكرة', desc: '3ث', color: '#06b6d4' },
+    { id: 'heavyDrop', icon: '☄️', name: 'سقوط سريع', desc: '3ث', color: '#e11d48' }
+  ];
+
+  const cardById = (id) => POWER_CARDS.find((c) => c.id === id);
+  const botNameFor = (s) => (s === 0 ? 'حارس آلي' : s === 1 ? 'رفيق آلي' : s === 2 ? 'منافس 1' : 'منافس 2');
+  const shuffleCards = (n = 2) => {
+    const a = POWER_CARDS.map((c) => c.id);
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a.slice(0, n);
+  };
+
+  /* ==================== PERSISTENCE ==================== */
+  let cfg = { name: 'البطل', boot: 0, court: 0, ball: 0, net: 0, speed: 'normal' };
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    if (typeof saved.name === 'string') cfg.name = saved.name.slice(0, 14);
+    if (saved.boot >= 0 && saved.boot < BOOT_STYLES.length) cfg.boot = saved.boot;
+    if (saved.court >= 0 && saved.court < COURT_STYLES.length) cfg.court = saved.court;
+    if (saved.ball >= 0 && saved.ball < BALL_STYLES.length) cfg.ball = saved.ball;
+    if (saved.net >= 0 && saved.net < NET_STYLES.length) cfg.net = saved.net;
+    if (['slow', 'normal', 'fast'].includes(saved.speed)) cfg.speed = saved.speed;
+  } catch {}
+  const saveCfg = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch {} };
+
+  /* ==================== AUDIO + ADAPTIVE MUSIC ==================== */
+  const SFX = (() => {
+    let ctx = null, muted = false, musicOn = true, scene = 'menu';
+    let master = null, musicBus = null, duckGain = null, timer = null, step = 0;
+
+    const ensure = () => {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = new AC();
+        master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9; master.connect(ctx.destination);
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1850;
+        duckGain = ctx.createGain(); duckGain.gain.value = 1;
+        musicBus = ctx.createGain(); musicBus.gain.value = musicOn ? 0.14 : 0;
+        musicBus.connect(lp); lp.connect(duckGain); duckGain.connect(master);
+      }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return ctx;
+    };
+
+    const duck = (amt = 0.45, ms = 240) => {
+      if (!ctx || !duckGain) return;
+      const t = ctx.currentTime;
+      duckGain.gain.cancelScheduledValues(t);
+      duckGain.gain.setTargetAtTime(amt, t, 0.02);
+      duckGain.gain.setTargetAtTime(1, t + ms / 1000, 0.14);
+    };
+
+    const note = (freq, dur, type = 'triangle', vol = 0.18, dest = musicBus) => {
+      if (!ctx || !dest) return;
+      const t = ctx.currentTime;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.03);
+    };
+
+    const tickMusic = () => {
+      if (!ctx || ctx.state !== 'running' || muted || !musicOn || document.hidden) return;
+      const isMatch = scene === 'match';
+      const menuProg = [220, 261.6, 329.6, 293.6, 196, 246.9, 293.6, 261.6];
+      const matchBass = [110, 110, 130.8, 130.8, 98, 98, 123.5, 110];
+      const matchLead = [440, 523.3, 659.3, 587.3, 523.3, 392, 493.9, 440];
+      if (!isMatch) {
+        if (step % 2 === 0) note(menuProg[(step / 2) % menuProg.length] / 2, 0.55, 'sine', 0.22);
+        note(menuProg[step % menuProg.length], 0.28, 'triangle', 0.09);
+      } else {
+        note(matchBass[step % matchBass.length], 0.22, 'triangle', 0.22);
+        if (step % 2 === 0) note(matchLead[(step / 2) % matchLead.length], 0.19, 'sine', 0.1);
+        if (step % 4 === 0) note(68, 0.09, 'sine', 0.28);
+      }
+      step++;
+    };
+
+    const restartLoop = () => {
+      if (timer) clearInterval(timer);
+      const ms = scene === 'match' ? Math.round((60 / 112 / 2) * 1000) : Math.round((60 / 96 / 2) * 1000);
+      timer = setInterval(tickMusic, ms);
+    };
+
+    const tone = (f0, f1, dur, vol, type = 'sine') => {
+      if (muted || !ensure()) return;
+      const t = ctx.currentTime;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+    };
+
+    return {
+      unlock() { ensure(); if (!timer) restartLoop(); },
+      setScene(s) { if (scene !== s) { scene = s; if (timer) restartLoop(); } },
+      setMuted(m) { muted = m; if (master && ctx) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.03); },
+      setMusic(on) { musicOn = on; if (musicBus && ctx) musicBus.gain.setTargetAtTime(on ? 0.14 : 0, ctx.currentTime, 0.05); },
+      play(name, arg = 1) {
+        if (muted || !ensure()) return;
+        if (name === 'click') tone(520, 760, 0.06, 0.1, 'triangle');
+        else if (name === 'tick') tone(920, 620, 0.035, 0.07, 'square');
+        else if (name === 'wheelWin') { duck(0.35, 420); tone(523, 784, 0.16, 0.14, 'triangle'); setTimeout(() => tone(784, 1046, 0.24, 0.16, 'triangle'), 90); }
+        else if (name === 'jump') tone(170, 380, 0.12, 0.12, 'sine');
+        else if (name === 'bounce') tone(135, 68, 0.09, Math.min(0.18, 0.08 * arg), 'sine');
+        else if (name === 'kick') { duck(0.55, 160); tone(210, 78, 0.11, Math.min(0.28, 0.14 + arg * 0.1), 'triangle'); }
+        else if (name === 'power') { duck(0.35, 340); tone(360, 980, 0.24, 0.16, 'sawtooth'); }
+        else if (name === 'goal') { duck(0.3, 520); tone(392, 587, 0.18, 0.18, 'triangle'); setTimeout(() => tone(523, 784, 0.34, 0.2, 'triangle'), 120); }
+        else if (name === 'whistle') { duck(0.45, 350); tone(1850, 1780, 0.28, 0.1, 'sine'); }
+      }
+    };
+  })();
+
+  /* ==================== SHARED SPRITES & BOOT DRAWINGS ==================== */
+  const drawBootShape = (c, style, scale = 1) => {
+    c.save();
+    c.scale(scale, scale);
+    [-26, -14, 10, 22, 33].forEach((sx) => {
+      c.fillStyle = style.chrome;
+      c.beginPath(); c.roundRect(sx - 2.6, 20, 5.2, 11, 1.5); c.fill();
+    });
+    const u = c.createLinearGradient(0, -28, 0, 24);
+    u.addColorStop(0, style.top); u.addColorStop(0.55, style.mid); u.addColorStop(1, style.bot);
+    c.fillStyle = u;
+    c.beginPath();
+    if (style.shape === 'sock') {
+      c.moveTo(-34, 21); c.lineTo(-34, -26); c.quadraticCurveTo(-24, -34, -14, -22);
+      c.lineTo(24, -2); c.quadraticCurveTo(46, 5, 47, 15); c.lineTo(36, 23); c.closePath();
+    } else if (style.shape === 'aero') {
+      c.moveTo(-35, 20); c.quadraticCurveTo(-40, 2, -32, -16); c.quadraticCurveTo(-18, -24, -2, -16);
+      c.quadraticCurveTo(18, -8, 46, 12); c.quadraticCurveTo(49, 21, 34, 23); c.closePath();
+    } else {
+      c.moveTo(-34, 21); c.quadraticCurveTo(-40, 4, -34, -18); c.quadraticCurveTo(-28, -29, -20, -26);
+      c.quadraticCurveTo(-10, -20, 26, -3); c.quadraticCurveTo(45, 5, 47, 14);
+      c.quadraticCurveTo(46, 22, 36, 23); c.closePath();
+    }
+    c.fill();
+    c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,0.28)'; c.stroke();
+    c.fillStyle = style.heel;
+    c.beginPath(); c.roundRect(-36, -6, 14, 26, 6); c.fill();
+    c.strokeStyle = style.stripe; c.lineWidth = 5; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(-14, 1); c.lineTo(14, 15); c.moveTo(-3, -4); c.lineTo(24, 10); c.stroke();
+    if (style.shape !== 'laceless') {
+      c.strokeStyle = style.laces; c.lineWidth = 2.4;
+      for (let i = 0; i < 3; i++) {
+        c.beginPath(); c.moveTo(-8 + i * 7, -11 + i * 3); c.lineTo(-2 + i * 7, -4 + i * 3); c.stroke();
+      }
+    }
+    c.fillStyle = style.sole;
+    c.beginPath(); c.roundRect(-36, 19, 83, 6, 3); c.fill();
+    c.restore();
+  };
+
+  /* ==================== AUTONOMOUS 2v2 SILHOUETTE BG ==================== */
+  const bgCanvas = document.getElementById('bgCanvas');
+  const bgCtx = bgCanvas.getContext('2d');
+  const bgState = {
+    VW: 1800, VH: 900, G: 775, NX: 900, NH: 175,
+    ball: { x: 520, y: 310, vx: 650, vy: -320, r: 22 },
+    trail: [],
+    players: [
+      { x: 250, y: 737, vx: 0, vy: 0, kick: 0, home: 250, dir: 1, rim: '#00e5ff', sc: 1.08 },
+      { x: 640, y: 737, vx: 0, vy: 0, kick: 0, home: 640, dir: 1, rim: '#38bdf8', sc: 1.18 },
+      { x: 1160, y: 737, vx: 0, vy: 0, kick: 0, home: 1160, dir: -1, rim: '#ffc400', sc: 1.18 },
+      { x: 1550, y: 737, vx: 0, vy: 0, kick: 0, home: 1550, dir: -1, rim: '#fb923c', sc: 1.08 }
+    ]
+  };
+  let bgActive = true, bgLast = performance.now();
+  const resizeBg = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    bgCanvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+    bgCanvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+  };
+  resizeBg(); window.addEventListener('resize', resizeBg);
+  const bgLoop = (now) => {
+    if (bgActive) {
+      const dt = Math.min(0.035, Math.max(0.001, (now - bgLast) / 1000)); bgLast = now;
+      const t = now * 0.001, b = bgState.ball, G = bgState.G, NX = bgState.NX, VW = bgState.VW;
+      const court = COURT_STYLES[cfg.court], bt = BALL_STYLES[cfg.ball];
+      b.vy += 1480 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x < 70) { b.x = 70; b.vx = Math.abs(b.vx) * 0.92; }
+      if (b.x > VW - 70) { b.x = VW - 70; b.vx = -Math.abs(b.vx) * 0.92; }
+      if (b.y < 60) { b.y = 60; b.vy = Math.abs(b.vy) * 0.85; }
+      const launch = (left) => {
+        const tx = left ? VW * (0.62 + Math.random() * 0.28) : VW * (0.1 + Math.random() * 0.28);
+        const ft = 1.08 + Math.random() * 0.3;
+        b.vx = (tx - b.x) / ft; b.vy = (G - 110 - b.y - 0.5 * 1480 * ft * ft) / ft;
+      };
+      bgState.players.forEach((p, idx) => {
+        const isL = idx < 2, front = idx === 1 || idx === 2;
+        const onSide = isL ? b.x < NX + 50 && b.vx < 0 : b.x > NX - 50 && b.vx > 0;
+        const myZ = isL ? (front ? b.x > 460 : b.x <= 460) : (front ? b.x < VW - 460 : b.x >= VW - 460);
+        const targ = onSide && myZ ? Math.max(120, Math.min(VW - 120, b.x)) : p.home + Math.sin(t * 1.1 + idx) * 44;
+        p.vx = (targ - p.x) * 6; p.x += p.vx * dt;
+        if (onSide && Math.abs(b.x - p.x) < 115 && b.y < G - 150 && p.y >= G - 40) p.vy = -660;
+        p.vy += 1750 * dt; p.y += p.vy * dt;
+        if (p.y > G - 38) { p.y = G - 38; p.vy = 0; }
+        if (p.kick > 0) p.kick = Math.max(0, p.kick - dt * 3.4);
+        if (Math.hypot(b.x - p.x, b.y - p.y) < 92 && (isL ? b.vx <= 80 : b.vx >= -80)) { p.kick = 1; launch(isL); }
+      });
+      if (b.y > G - b.r) { b.y = G - b.r; launch(b.x < NX); }
+      bgState.trail.unshift({ x: b.x, y: b.y }); if (bgState.trail.length > 20) bgState.trail.pop();
+
+      const w = bgCanvas.width, h = bgCanvas.height;
+      const g = bgCtx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, court.sky1); g.addColorStop(0.7, court.sky2); g.addColorStop(1, '#040812');
+      bgCtx.fillStyle = g; bgCtx.fillRect(0, 0, w, h);
+      bgCtx.save();
+      const sc = Math.max(w / VW, h / bgState.VH);
+      bgCtx.translate((w - VW * sc) / 2, h - bgState.VH * sc); bgCtx.scale(sc, sc);
+      bgCtx.save(); bgCtx.globalCompositeOperation = 'lighter';
+      [220, 620, NX, VW - 620, VW - 220].forEach((tx, idx) => {
+        const sway = Math.sin(t * (0.4 + idx * 0.08) + idx * 1.5) * 120;
+        const bm = bgCtx.createLinearGradient(tx, 0, tx + sway, G);
+        bm.addColorStop(0, idx < 2 ? 'rgba(0,229,255,0.16)' : idx > 2 ? 'rgba(255,196,0,0.16)' : court.beam);
+        bm.addColorStop(1, 'rgba(0,0,0,0)');
+        bgCtx.fillStyle = bm; bgCtx.beginPath();
+        bgCtx.moveTo(tx - 40, -10); bgCtx.lineTo(tx + 40, -10);
+        bgCtx.lineTo(tx + sway + 300, G); bgCtx.lineTo(tx + sway - 300, G); bgCtx.closePath(); bgCtx.fill();
+      });
+      bgCtx.restore();
+      bgCtx.fillStyle = '#071124'; bgCtx.fillRect(0, G, VW, 180);
+      bgCtx.fillStyle = court.accent; bgCtx.fillRect(0, G - 2, VW, 4);
+      bgCtx.fillStyle = 'rgba(2,6,16,0.86)'; bgCtx.fillRect(NX - 7, G - bgState.NH, 14, bgState.NH);
+      bgCtx.fillStyle = '#fff'; bgCtx.fillRect(NX - 10, G - bgState.NH - 4, 20, 9);
+      bgCtx.save(); bgCtx.globalCompositeOperation = 'lighter';
+      bgState.trail.forEach((pt, i) => {
+        const r = 1 - i / bgState.trail.length;
+        bgCtx.globalAlpha = r * 0.34; bgCtx.fillStyle = bt.glow;
+        bgCtx.beginPath(); bgCtx.arc(pt.x, pt.y, Math.max(3, b.r * r * 0.9), 0, Math.PI * 2); bgCtx.fill();
+      });
+      bgCtx.restore();
+      bgCtx.fillStyle = bt.main; bgCtx.beginPath(); bgCtx.arc(b.x, b.y, b.r, 0, Math.PI * 2); bgCtx.fill();
+      bgCtx.lineWidth = 2; bgCtx.strokeStyle = '#fff'; bgCtx.stroke();
+      bgState.players.forEach((p) => {
+        bgCtx.save(); bgCtx.translate(p.x, p.y); bgCtx.scale(p.dir * p.sc, p.sc);
+        bgCtx.rotate(p.vx * 0.00024 - Math.sin(p.kick * Math.PI) * 0.7);
+        bgCtx.fillStyle = '#040814'; bgCtx.strokeStyle = p.rim; bgCtx.lineWidth = 2.6;
+        bgCtx.beginPath(); bgCtx.moveTo(-34, 21); bgCtx.quadraticCurveTo(-40, 4, -34, -18);
+        bgCtx.quadraticCurveTo(-28, -29, -20, -26); bgCtx.lineTo(26, -3);
+        bgCtx.quadraticCurveTo(45, 5, 47, 14); bgCtx.lineTo(36, 23); bgCtx.closePath();
+        bgCtx.fill(); bgCtx.stroke(); bgCtx.restore();
+      });
+      bgCtx.restore();
+    }
+    requestAnimationFrame(bgLoop);
+  };
+  requestAnimationFrame(bgLoop);
+
+  /* ==================== APP STATE ==================== */
+  let screen = 'menu', mode = 'single', mySlot = 0, cameraMode = 'smart', swapSlot = null;
+  let muted = false, musicOn = true;
+  let roster = [];
+  const makeDefaultRoster = () => {
+    const n = (cfg.name || '').trim() || 'البطل';
+    return [
+      { slot: 0, team: 0, isHuman: true, peerId: 'HOST', name: n, boot: cfg.boot, ready: false, cards: [] },
+      { slot: 1, team: 0, isHuman: false, peerId: null, name: 'رفيق آلي', boot: (cfg.boot + 2) % 6, ready: true, cards: [] },
+      { slot: 2, team: 1, isHuman: false, peerId: null, name: 'منافس 1', boot: (cfg.boot + 1) % 6, ready: true, cards: [] },
+      { slot: 3, team: 1, isHuman: false, peerId: null, name: 'منافس 2', boot: (cfg.boot + 3) % 6, ready: true, cards: [] }
+    ];
+  };
+  roster = makeDefaultRoster();
+
+  const $ = (id) => document.getElementById(id);
+  const showScreen = (s) => {
+    screen = s;
+    bgActive = s !== 'game';
+    $('bgWrap').classList.toggle('hidden', s === 'game');
+    $('bgTint').classList.toggle('hidden', s === 'game');
+    $('bgTint').classList.toggle('dim', s !== 'menu');
+    $('topBar').classList.toggle('hidden', s === 'game');
+    $('btnHomeTop').classList.toggle('hidden', s === 'menu');
+    $('menuScreen').classList.toggle('hidden', s !== 'menu');
+    $('lobbyScreen').classList.toggle('hidden', s !== 'lobby');
+    $('wheelScreen').classList.toggle('hidden', s !== 'wheel');
+    $('gameScreen').classList.toggle('hidden', s !== 'game');
+    SFX.setScene(s === 'game' ? 'match' : 'menu');
+  };
+
+  /* ==================== MENU RENDER ==================== */
+  const renderMenuOpts = () => {
+    $('playerName').value = cfg.name;
+    const mk = (elId, items, activeIdx, onPick, isSpeed) => {
+      const box = $(elId); box.innerHTML = '';
+      items.forEach((it, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'opt-btn' + ((isSpeed ? it.id === cfg.speed : idx === activeIdx) ? ' sel' : '');
+        if (!isSpeed) {
+          const sw = document.createElement('span'); sw.className = 'swatch'; sw.style.background = it.swatch;
+          b.appendChild(sw);
+        }
+        const sp = document.createElement('span'); sp.textContent = isSpeed ? it.label : it.name; b.appendChild(sp);
+        b.onclick = () => { SFX.unlock(); SFX.play('click'); onPick(isSpeed ? it.id : idx); saveCfg(); renderMenuOpts(); };
+        box.appendChild(b);
+      });
+    };
+    mk('speedOpts', [{ id: 'slow', label: 'بطيئة' }, { id: 'normal', label: 'عادية' }, { id: 'fast', label: 'سريعة' }], 0, (v) => (cfg.speed = v), true);
+    mk('bootOpts', BOOT_STYLES, cfg.boot, (v) => (cfg.boot = v), false);
+    mk('courtOpts', COURT_STYLES, cfg.court, (v) => (cfg.court = v), false);
+    mk('ballOpts', BALL_STYLES, cfg.ball, (v) => (cfg.ball = v), false);
+    mk('netOpts', NET_STYLES, cfg.net, (v) => (cfg.net = v), false);
+  };
+  $('playerName').oninput = (e) => { cfg.name = e.target.value; saveCfg(); };
+  renderMenuOpts();
+
+  /* ==================== MULTI-PEER PEERJS STAR MANAGER ==================== */
+  const ICE_CFG = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }], iceCandidatePoolSize: 4 };
+  let peer = null, hostEntries = new Map(), guestEntry = null, roomCode = 'TB----';
+  let nextMid = 1, inputSeq = 0, retryTimer = null, pingTimer = null, connTimer = null;
+  let maxRtt = null;
+
+  const setNetMsg = (text, color = '#a5f3fc') => { $('netStatusTxt').textContent = text; $('netStatusTxt').style.color = color; };
+  const updateRttUI = (ms) => { maxRtt = ms; $('rttLbl').textContent = ms !== null && mode !== 'single' ? ms + 'ms' : ''; renderLobby(); };
+  const mkCode = () => { const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = 'TB'; for (let i = 0; i < 4; i++) s += ch[Math.floor(Math.random() * ch.length)]; return s; };
+  const normCode = (r) => { const c = (r || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.length === 4 && !c.startsWith('TB') ? 'TB' + c : c; };
+  const makeEntry = (conn) => ({ id: conn.peer, conn, acks: new Map(), seen: new Set(), lastInSeq: -1, lastStSeq: -1, rtt: null });
+  const canFast = (e) => e && e.conn.open && (!e.conn.dataChannel || !(e.conn.dataChannel.bufferedAmount > 65536));
+  const sendRaw = (e, m) => { if (e && e.conn.open) { try { e.conn.send(m); } catch {} } };
+  const sendRel = (e, payload) => { if (!e) return; const mid = nextMid++; const msg = { ...payload, mid }; e.acks.set(mid, { msg, retries: 0, last: performance.now() }); sendRaw(e, msg); };
+  const bcastRel = (payload) => hostEntries.forEach((e) => sendRel(e, payload));
+  const bcastFast = (msg) => hostEntries.forEach((e) => { if (canFast(e)) sendRaw(e, msg); });
+
+  const startNetLoops = () => {
+    if (retryTimer) clearInterval(retryTimer);
+    retryTimer = setInterval(() => {
+      const now = performance.now();
+      const list = mode === 'host' ? Array.from(hostEntries.values()) : guestEntry ? [guestEntry] : [];
+      list.forEach((e) => e.acks.forEach((it, mid) => {
+        if (now - it.last >= 380) {
+          if (it.retries >= 12) { e.acks.delete(mid); return; }
+          it.retries++; it.last = now; sendRaw(e, it.msg);
+        }
+      }));
+    }, 160);
+    if (pingTimer) clearInterval(pingTimer);
+    pingTimer = setInterval(() => {
+      const now = performance.now();
+      if (mode === 'host') hostEntries.forEach((e) => sendRaw(e, { type: 'ping', ts: now }));
+      else if (guestEntry) sendRaw(guestEntry, { type: 'ping', ts: now });
+    }, 2000);
+  };
+
+  const destroyPeer = () => {
+    if (retryTimer) clearInterval(retryTimer);
+    if (pingTimer) clearInterval(pingTimer);
+    if (connTimer) clearTimeout(connTimer);
+    retryTimer = pingTimer = connTimer = null;
+    hostEntries.forEach((e) => { try { e.conn.close(); } catch {} }); hostEntries.clear();
+    if (guestEntry) { try { guestEntry.conn.close(); } catch {} guestEntry = null; }
+    if (peer) { try { peer.destroy(); } catch {} peer = null; }
+    updateRttUI(null);
+  };
+
+  const sharedSettings = () => ({ court: cfg.court, ball: cfg.ball, net: cfg.net, speed: cfg.speed });
+
+  const handleMsg = (entry, raw, isHostSide) => {
+    if (!raw || typeof raw !== 'object') return;
+    if (raw.type === 'ack') { entry.acks.delete(raw.mid); return; }
+    if (raw.type === 'ping') { sendRaw(entry, { type: 'pong', ts: raw.ts }); return; }
+    if (raw.type === 'pong') {
+      entry.rtt = Math.max(1, Math.round(performance.now() - raw.ts));
+      if (isHostSide) { let mx = null; hostEntries.forEach((e) => { if (e.rtt !== null) mx = mx === null ? e.rtt : Math.max(mx, e.rtt); }); updateRttUI(mx); }
+      else updateRttUI(entry.rtt);
+      return;
+    }
+    if (raw.type === 'state') { if (raw.state.seq <= entry.lastStSeq) return; entry.lastStSeq = raw.state.seq; applySnapshot(raw.state); return; }
+    if (raw.type === 'input') { if (raw.seq <= entry.lastInSeq) return; entry.lastInSeq = raw.seq; const idx = roster.findIndex((s) => s.peerId === entry.id); if (idx !== -1) remoteInputs[idx] = { ...raw.input }; return; }
+    if (raw.mid) { sendRaw(entry, { type: 'ack', mid: raw.mid }); if (entry.seen.has(raw.mid)) return; entry.seen.add(raw.mid); if (entry.seen.size > 160) entry.seen.delete(entry.seen.values().next().value); }
+
+    if (isHostSide) {
+      if (raw.type === 'hello') {
+        let idx = roster.findIndex((s) => s.peerId === entry.id);
+        if (idx === -1) idx = roster.findIndex((s) => !s.isHuman);
+        if (idx === -1) { sendRel(entry, { type: 'roomFull' }); setTimeout(() => { try { entry.conn.close(); } catch {} }, 250); return; }
+        roster[idx] = { ...roster[idx], isHuman: true, peerId: entry.id, name: (raw.name || 'لاعب').slice(0, 14), boot: raw.boot % 6, ready: false, cards: [] };
+        bcastRel({ type: 'roster', slots: roster, settings: sharedSettings() });
+        sendRel(entry, { type: 'roster', slots: roster, settings: sharedSettings(), assignedSlot: idx });
+        setNetMsg('متصل الآن: ' + roster.filter((s) => s.isHuman).length + '/4 لاعبين', '#6ee7b7');
+        SFX.play('goal'); renderLobby();
+      } else if (raw.type === 'requestMove' && screen === 'lobby') {
+        const from = roster.findIndex((s) => s.peerId === entry.id), to = raw.targetSlot;
+        if (from !== -1 && to >= 0 && to < 4 && from !== to && !roster[to].isHuman) {
+          const a = roster[from], b = roster[to];
+          roster[to] = { ...a, slot: to, team: b.team };
+          roster[from] = { ...b, slot: from, team: a.team, isHuman: false, peerId: null, name: botNameFor(from), ready: true, cards: [] };
+          bcastRel({ type: 'roster', slots: roster, settings: sharedSettings() });
+          sendRel(entry, { type: 'roster', slots: roster, settings: sharedSettings(), assignedSlot: to });
+          renderLobby();
+        }
+      } else if (raw.type === 'cards') {
+        const idx = roster.findIndex((s) => s.peerId === entry.id);
+        if (idx !== -1) { roster[idx].cards = raw.cards.slice(0, 2); roster[idx].ready = true; checkWheelReady(); }
+      } else if (raw.type === 'useCard') {
+        const idx = roster.findIndex((s) => s.peerId === entry.id);
+        if (idx !== -1) activateCard(idx, raw.slotIdx);
+      }
+    } else {
+      if (raw.type === 'roomFull') { setNetMsg('الغرفة ممتلئة (4 لاعبين كحد أقصى).', '#fb7185'); SFX.play('whistle'); }
+      else if (raw.type === 'roster') {
+        roster = raw.slots; Object.assign(cfg, raw.settings);
+        if (typeof raw.assignedSlot === 'number') mySlot = raw.assignedSlot;
+        else if (peer) { const i = roster.findIndex((s) => s.peerId === peer.id); if (i !== -1) mySlot = i; }
+        renderLobby();
+      } else if (raw.type === 'startWheel' || raw.type === 'rematch') {
+        roster = raw.slots; if (raw.settings) Object.assign(cfg, raw.settings);
+        openWheel('أدر العجلة مرتين لاختيار قوتيك');
+      } else if (raw.type === 'wheelProgress') {
+        $('wheelStatus').textContent = raw.readyCount < raw.totalHumans ? `جاهز: ${raw.readyCount} / ${raw.totalHumans} لاعبين...` : 'الجميع جاهز! تنطلق المباراة...';
+      } else if (raw.type === 'beginMatch') {
+        roster = raw.slots; Object.assign(cfg, raw.settings); startMatch();
+      } else if (raw.type === 'sfx') { SFX.play(raw.sfxName, raw.arg); }
+    }
+  };
+
+  const startHost = () => {
+    destroyPeer(); mode = 'host'; mySlot = 0; roster = makeDefaultRoster(); roomCode = mkCode();
+    $('roomCodeTxt').textContent = roomCode; setNetMsg('جاري تجهيز الغرفة...', '#a5f3fc');
+    peer = new Peer('tallball2v2-' + roomCode, { debug: 0, config: ICE_CFG });
+    peer.on('open', () => { startNetLoops(); setNetMsg('الغرفة جاهزة! شارك الكود مع أصدقائك (حتى 4 لاعبين)', '#a5f3fc'); });
+    peer.on('connection', (c) => {
+      const e = makeEntry(c); hostEntries.set(c.peer, e);
+      c.on('data', (d) => handleMsg(e, d, true));
+      c.on('close', () => {
+        hostEntries.delete(c.peer);
+        const idx = roster.findIndex((s) => s.peerId === c.peer);
+        if (idx !== -1) {
+          const bn = botNameFor(idx);
+          roster[idx] = { ...roster[idx], isHuman: false, peerId: null, name: bn, ready: true };
+          if (screen === 'game' && players[idx]) { players[idx].isHuman = false; players[idx].name = bn; delete remoteInputs[idx]; updateGameHud(); }
+          else if (screen === 'wheel') checkWheelReady();
+          else { bcastRel({ type: 'roster', slots: roster, settings: sharedSettings() }); renderLobby(); }
+        }
+      });
+    });
+    peer.on('error', (err) => { if (err.type === 'unavailable-id') startHost(); else setNetMsg('خطأ في الاتصال: ' + err.type, '#fb7185'); });
+    renderLobby();
+  };
+
+  const joinRoom = () => {
+    const code = normCode($('joinInput').value);
+    if (!code) { setNetMsg('أدخل كود الغرفة أولاً', '#fb7185'); return; }
+    destroyPeer(); mode = 'guest'; roomCode = code; $('roomCodeTxt').textContent = code;
+    setNetMsg('جاري الاقتران بالغرفة ' + code + '...', '#a5f3fc');
+    peer = new Peer({ debug: 0, config: ICE_CFG });
+    peer.on('open', () => {
+      const c = peer.connect('tallball2v2-' + code, { reliable: false, serialization: 'json' });
+      const e = makeEntry(c); guestEntry = e;
+      connTimer = setTimeout(() => { if (!c.open) setNetMsg('انتهت مهلة الاقتران، تحقق من الكود.', '#fb7185'); }, 12000);
+      c.on('open', () => { clearTimeout(connTimer); startNetLoops(); setNetMsg('تم الانضمام! بانتظار المضيف...', '#6ee7b7'); sendRel(e, { type: 'hello', name: (cfg.name || 'لاعب').trim(), boot: cfg.boot }); });
+      c.on('data', (d) => handleMsg(e, d, false));
+      c.on('close', () => { stopGame(); startHost(); showScreen('lobby'); setNetMsg('انقطع الاتصال بالمضيف.', '#fb7185'); });
+    });
+    peer.on('error', (err) => setNetMsg('فشل الاتصال: ' + err.type, '#fb7185'));
+    renderLobby();
+  };
+
+  /* ==================== LOBBY RENDER ==================== */
+  const renderLobby = () => {
+    const humans = roster.filter((s) => s.isHuman).length;
+    $('lobbyTitle').textContent = mode === 'single' ? '🤖 تشكيل الثنائيات (لعب فردي)' : '🌐 غرفة 2 ضد 2 (PeerJS)';
+    $('lobbyCounts').textContent = `لاعبون حقيقيون: ${humans} • كمبيوتر: ${4 - humans}${maxRtt !== null && mode !== 'single' ? ` • (${maxRtt}ms)` : ''}`;
+    $('lobbyHint').textContent = mode === 'guest' ? 'اضغط على أي مقعد كمبيوتر للانضمام إليه' : 'اضغط "تبديل" لنقل أي لاعبين بين الفريقين';
+    $('peerBox').classList.toggle('hidden', mode === 'single');
+    $('btnNewCode').classList.toggle('hidden', mode !== 'host');
+    $('btnStartLobby').classList.toggle('hidden', mode === 'guest');
+    $('guestWaitMsg').classList.toggle('hidden', mode !== 'guest');
+
+    [0, 1].forEach((team) => {
+      const box = $('team' + team + 'Slots'); box.innerHTML = '';
+      roster.filter((s) => s.team === team).forEach((s) => {
+        const isMe = mode === 'host' ? s.peerId === 'HOST' : s.slot === mySlot;
+        const card = document.createElement('div');
+        card.className = 'slot-card' + (isMe ? ' me' : '') + (swapSlot === s.slot ? ' swap' : '');
+        const info = document.createElement('div'); info.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0';
+        const sw = document.createElement('span'); sw.className = 'swatch'; sw.style.background = BOOT_STYLES[s.boot].swatch;
+        const txt = document.createElement('div');
+        txt.innerHTML = `<div style="font-size:13px;font-weight:800">${s.name} ${isMe ? '<span style="color:#6ee7b7">(أنت)</span>' : ''}</div><div style="font-size:11px;color:#94a3b8">${SLOT_ROLES[s.slot]} • ${s.isHuman ? '👤 لاعب' : '🤖 كمبيوتر'}</div>`;
+        info.appendChild(sw); info.appendChild(txt);
+        const acts = document.createElement('div'); acts.style.cssText = 'display:flex;gap:5px';
+        if (mode !== 'guest' && !s.isHuman) {
+          const cb = document.createElement('button'); cb.className = 'slot-btn'; cb.textContent = '👟';
+          cb.onclick = () => { SFX.play('click'); s.boot = (s.boot + 1) % 6; if (mode === 'host') bcastRel({ type: 'roster', slots: roster, settings: sharedSettings() }); renderLobby(); };
+          acts.appendChild(cb);
+        }
+        const ab = document.createElement('button');
+        ab.className = 'slot-btn' + (swapSlot === s.slot ? ' gold' : mode === 'guest' && !s.isHuman ? ' cyan' : '');
+        ab.textContent = mode === 'guest' ? (s.isHuman ? 'محجوز' : 'انضم هنا') : swapSlot === s.slot ? 'إلغاء' : swapSlot !== null ? 'بدّل هنا' : 'تبديل';
+        ab.disabled = mode === 'guest' && s.isHuman;
+        ab.onclick = () => {
+          SFX.play('click');
+          if (mode === 'guest') { if (!s.isHuman && guestEntry) sendRel(guestEntry, { type: 'requestMove', targetSlot: s.slot }); return; }
+          if (swapSlot === null) { swapSlot = s.slot; }
+          else if (swapSlot === s.slot) { swapSlot = null; }
+          else {
+            const a = roster[swapSlot], b = roster[s.slot];
+            roster[swapSlot] = { ...b, slot: swapSlot, team: a.team };
+            roster[s.slot] = { ...a, slot: s.slot, team: b.team };
+            swapSlot = null;
+            const hi = roster.findIndex((x) => x.peerId === 'HOST'); if (hi !== -1) mySlot = hi;
+            if (mode === 'host') bcastRel({ type: 'roster', slots: roster, settings: sharedSettings() });
+          }
+          renderLobby();
+        };
+        acts.appendChild(ab); card.appendChild(info); card.appendChild(acts); box.appendChild(card);
+      });
+    });
+  };
+
+  /* ==================== WHEEL (2 SPINS / PLAYER, STABLE SEGMENTS) ==================== */
+  const wCanvas = $('wheelCanvas'), wCtx = wCanvas.getContext('2d');
+  let wSegs = [], wAngle = 0, wVel = 0, wSpinning = false, wPicked = [], wRaf = 0, wBulb = 0, wLastSector = -1;
+  const drawWheel = () => {
+    const cx = 190, cy = 190, R = 160;
+    wCtx.clearRect(0, 0, 380, 380);
+    wCtx.beginPath(); wCtx.arc(cx, cy, R + 22, 0, Math.PI * 2); wCtx.fillStyle = '#0f172a'; wCtx.fill();
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI * 2) / 16, on = Math.floor(wBulb + i) % 2 === 0;
+      wCtx.beginPath(); wCtx.arc(cx + Math.cos(a) * (R + 12), cy + Math.sin(a) * (R + 12), on ? 5 : 3.5, 0, Math.PI * 2);
+      wCtx.fillStyle = on ? '#ffc400' : 'rgba(255,255,255,0.22)'; wCtx.fill();
+    }
+    const sl = (Math.PI * 2) / wSegs.length;
+    wCtx.save(); wCtx.translate(cx, cy); wCtx.rotate(wAngle);
+    wSegs.forEach((seg, i) => {
+      const a0 = i * sl, a1 = a0 + sl;
+      wCtx.beginPath(); wCtx.moveTo(0, 0); wCtx.arc(0, 0, R, a0, a1); wCtx.closePath();
+      const g = wCtx.createRadialGradient(0, 0, 18, 0, 0, R); g.addColorStop(0, '#0f172a'); g.addColorStop(1, seg.color);
+      wCtx.fillStyle = g; wCtx.fill(); wCtx.lineWidth = 2.5; wCtx.strokeStyle = 'rgba(255,255,255,0.72)'; wCtx.stroke();
+      wCtx.save(); wCtx.rotate(a0 + sl / 2); wCtx.textAlign = 'right'; wCtx.fillStyle = '#fff';
+      wCtx.font = '900 13px Cairo, sans-serif'; wCtx.fillText(seg.name, R - 14, 5);
+      wCtx.font = '20px sans-serif'; wCtx.fillText(seg.icon, R - 102, 7); wCtx.restore();
+    });
+    wCtx.beginPath(); wCtx.arc(0, 0, 30, 0, Math.PI * 2); wCtx.fillStyle = '#090f22'; wCtx.fill();
+    wCtx.lineWidth = 4; wCtx.strokeStyle = '#ffc400'; wCtx.stroke();
+    wCtx.fillStyle = '#ffc400'; wCtx.font = '900 13px Cairo, sans-serif'; wCtx.textAlign = 'center'; wCtx.fillText('اسحب', 0, 5);
+    wCtx.restore();
+  };
+  const wheelTick = () => {
+    wBulb += wSpinning ? 0.28 : 0.05;
+    if (wSpinning) {
+      wAngle += wVel; wVel *= 0.955;
+      const sl = (Math.PI * 2) / wSegs.length;
+      const top = (((-Math.PI / 2 - wAngle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const sec = Math.floor(top / sl);
+      if (sec !== wLastSector) { wLastSector = sec; SFX.play('tick'); }
+      if (Math.abs(wVel) < 0.009) {
+        wSpinning = false; wVel = 0; SFX.play('wheelWin');
+        const won = wSegs[sec]; wPicked.push(won.id);
+        const el = $('pickedCard' + (wPicked.length - 1));
+        if (el) { el.textContent = `${won.icon} ${won.name} (${won.desc})`; el.classList.add('done'); }
+        $('wheelSub').textContent = wPicked.length < 2 ? 'بقيت لفة واحدة!' : 'تم اختيار قوتيك بنجاح!';
+        if (wPicked.length >= 2) {
+          if (mode === 'single') {
+            roster.forEach((s, i) => { s.cards = i === mySlot ? wPicked.slice() : shuffleCards(2); s.ready = true; });
+            $('wheelStatus').textContent = 'تنطلق المباراة الآن...';
+            setTimeout(() => { if (screen === 'wheel') startMatch(); }, 550);
+          } else if (mode === 'host') {
+            roster[mySlot].cards = wPicked.slice(); roster[mySlot].ready = true; checkWheelReady();
+          } else if (guestEntry) {
+            $('wheelStatus').textContent = 'تم الإرسال! بانتظار البقية...';
+            sendRel(guestEntry, { type: 'cards', cards: wPicked.slice() });
+          }
+        }
+      }
+    }
+    drawWheel();
+    if (wSpinning) wRaf = requestAnimationFrame(wheelTick); else wRaf = 0;
+  };
+  const openWheel = (statusTxt) => {
+    stopGame(); showScreen('wheel');
+    wSegs = POWER_CARDS.slice().sort(() => Math.random() - 0.5);
+    wPicked = []; wSpinning = false; wVel = 0; wAngle = Math.random() * Math.PI * 2;
+    ['pickedCard0', 'pickedCard1'].forEach((id, i) => { $(id).textContent = `كرت ${i + 1}: ؟`; $(id).classList.remove('done'); });
+    $('wheelSub').textContent = 'أدر العجلة باللمس أو أوتوماتيك (لفّتان لكل لاعب)';
+    $('wheelStatus').textContent = statusTxt || '';
+    drawWheel();
+  };
+  const checkWheelReady = () => {
+    if (mode !== 'host') return;
+    const humans = roster.filter((s) => s.isHuman);
+    const done = humans.filter((s) => s.ready && s.cards.length === 2).length;
+    $('wheelStatus').textContent = done < humans.length ? `جاهز: ${done} / ${humans.length} لاعبين...` : 'الجميع جاهز! تنطلق المباراة...';
+    bcastRel({ type: 'wheelProgress', readyCount: done, totalHumans: humans.length });
+    if (done === humans.length) {
+      roster.forEach((s) => { if (!s.isHuman) { s.cards = shuffleCards(2); s.ready = true; } });
+      bcastRel({ type: 'beginMatch', slots: roster, settings: sharedSettings() });
+      setTimeout(() => { if (screen === 'wheel') startMatch(); }, 550);
+    }
+  };
+  $('btnAutoSpin').onclick = () => {
+    SFX.unlock(); SFX.play('click');
+    if (wSpinning || wPicked.length >= 2) return;
+    wSpinning = true; wVel = (Math.random() < 0.5 ? 1 : -1) * (0.48 + Math.random() * 0.25);
+    if (!wRaf) wRaf = requestAnimationFrame(wheelTick);
+  };
+
+  /* ==================== 2v2 GAME ENGINE ==================== */
+  const gCanvas = $('gameCanvas'), ctx = gCanvas.getContext('2d', { alpha: false });
+  let running = false, rafId = 0, lastT = 0, netSeq = 0, sendAcc = 0;
+  let players = [], balls = [], particles = [], shockwaves = [], motes = [];
+  let scores = [0, 0], targetScore = 8, resetTimer = 0, serveSide = 0, matchOver = false, winTeam = 0;
+  let netRaise = [0, 0], slowBall = [0, 0], heavyDrop = [0, 0], invisT = 0, invisTeam = -1, splitT = 0;
+  let wallFlashL = 0, wallFlashR = 0, netRipple = 0, netVel = 0, shakeT = 0, goalFlash = 0, goalColor = '#00e5ff';
+  let shootCharge = [0, 0, 0, 0], wasShoot = [false, false, false, false], fired = [false, false, false, false];
+  let cam = { cx: 1100, span: 2500 }, viewW = window.innerWidth, viewH = window.innerHeight, dpr = 1;
+  let remoteInputs = {}, localInput = { left: false, right: false, jump: false, shootHold: false };
+  let kbIn = { left: false, right: false, jump: false, shootHold: false }, touchIn = { left: false, right: false, jump: false, shootHold: false };
+  let bannerTimer = null;
+
+  for (let i = 0; i < 42; i++) motes.push({ x: Math.random() * WORLD_W, y: 60 + Math.random() * 580, vx: (Math.random() - 0.5) * 26, vy: -10 - Math.random() * 14, r: 2 + Math.random() * 2.5, a: 0.14 + Math.random() * 0.25, p: Math.random() * 6.28 });
+
+  const resizeGame = () => {
+    viewW = window.innerWidth; viewH = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    gCanvas.width = Math.max(1, Math.floor(viewW * dpr));
+    gCanvas.height = Math.max(1, Math.floor(viewH * dpr));
+  };
+  window.addEventListener('resize', resizeGame);
+
+  const showBanner = (txt, ms = 900) => {
+    const el = $('banner'); el.textContent = txt; el.classList.remove('hidden');
+    if (bannerTimer) clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => el.classList.add('hidden'), ms);
+  };
+  const addWave = (x, y, color, maxR = 110) => { if (shockwaves.length < 18) shockwaves.push({ x, y, r: 14, maxR, color, life: 0.42, maxLife: 0.42 }); };
+  const addBurst = (x, y, color, count = 16, conf = false) => {
+    for (let i = 0; i < count; i++) {
+      if (particles.length > 130) break;
+      const a = Math.random() * Math.PI * 2, sp = 140 + Math.random() * (conf ? 520 : 320);
+      particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (conf ? 180 : 60), r: conf ? 5 : 3 + Math.random() * 3, color, life: conf ? 1.1 : 0.45, maxLife: conf ? 1.1 : 0.45, conf });
+    }
+  };
+  const mkBall = (x, y, vx, vy, clone = false) => ({ x, y, vx, vy, rot: 0, bL: 0, bR: 0, tL: 0, tR: 0, bCd: 0, wCd: 0, nCd: 0, ls: -1, cl: clone, pg: 0, tx: x, ty: y, trail: [] });
+  const resetServe = () => {
+    players.forEach((p, i) => { p.x = SLOT_SPAWN_X[i]; p.y = BOOT_Y_REST; p.vx = 0; p.vy = 0; p.kick = 0; p.onG = true; });
+    const bx = serveSide === 0 ? 1120 : WORLD_W - 1120;
+    balls = [mkBall(bx, 220, 0, 0, false)];
+    netRaise = [0, 0]; slowBall = [0, 0]; heavyDrop = [0, 0]; invisT = 0; invisTeam = -1; splitT = 0;
+  };
+
+  const updateGameHud = () => {
+    const t0 = players.filter((p) => p.team === 0), t1 = players.filter((p) => p.team === 1);
+    $('hudT0Names').textContent = t0.map((p) => p.name).join(' • ');
+    $('hudT1Names').textContent = t1.map((p) => p.name).join(' • ');
+    $('score0').textContent = scores[0]; $('score1').textContent = scores[1];
+    $('targetLbl').textContent = targetScore > 8 ? `الحسم: ${targetScore} 🔥` : `الفوز: ${targetScore}`;
+    const drawTeamCards = (id, list, col) => {
+      const box = $(id); box.innerHTML = '';
+      list.forEach((p) => p.cards.forEach((c) => {
+        const sp = document.createElement('span'); sp.className = 'hud-card-ic' + (c.used ? ' used' : '');
+        sp.style.borderColor = c.used ? 'rgba(255,255,255,0.1)' : col;
+        sp.textContent = cardById(c.id)?.icon || ''; box.appendChild(sp);
+      }));
+    };
+    drawTeamCards('hudT0Cards', t0, 'rgba(0,229,255,0.55)');
+    drawTeamCards('hudT1Cards', t1, 'rgba(255,196,0,0.55)');
+    const bp = $('bottomPowers'); bp.innerHTML = '';
+    const me = players[mySlot];
+    if (me) me.cards.forEach((c, idx) => {
+      const meta = cardById(c.id); if (!meta) return;
+      const btn = document.createElement('button'); btn.className = 'power-btn' + (c.used ? '' : ' active');
+      btn.disabled = c.used;
+      btn.innerHTML = `<span>${meta.icon}</span><span class="power-name">${meta.name}</span><span class="power-key">${idx + 1}</span>`;
+      btn.onclick = () => { SFX.unlock(); if (mode === 'guest' && guestEntry) sendRel(guestEntry, { type: 'useCard', slotIdx: idx }); else activateCard(mySlot, idx); };
+      bp.appendChild(btn);
+    });
+  };
+
+  const activateCard = (slot, ci) => {
+    const p = players[slot]; if (!p || !p.cards[ci] || p.cards[ci].used || matchOver || resetTimer > 0) return;
+    const id = p.cards[ci].id; p.cards[ci].used = true;
+    const opp = p.team === 0 ? 1 : 0;
+    SFX.play('power'); if (mode === 'host') bcastFast({ type: 'sfx', sfxName: 'power' });
+    if (id === 'raiseNet') netRaise[p.team] = 3;
+    else if (id === 'speed') p.speedT = 3;
+    else if (id === 'invis') { invisT = 3; invisTeam = opp; }
+    else if (id === 'powerShot') p.superShoot = true;
+    else if (id === 'highJump') p.superJump = true;
+    else if (id === 'slowBall') slowBall[p.team] = 3;
+    else if (id === 'heavyDrop') heavyDrop[opp] = 3;
+    else if (id === 'split' && balls.length === 1) {
+      splitT = 3; const b = balls[0];
+      balls.push(mkBall(b.x, b.y, b.vx * 0.7 + (p.team === 0 ? 220 : -220), -580, true));
+    }
+    showBanner(`${p.name}: ${cardById(id).icon} ${cardById(id).name}`, 950);
+    addWave(p.x, p.y, cardById(id).color, 130);
+    updateGameHud();
+  };
+
+  const awardPoint = (wt) => {
+    if (resetTimer > 0 || matchOver) return;
+    scores[wt]++; serveSide = wt === 0 ? 1 : 0;
+    if (scores[0] === 7 && scores[1] === 7) targetScore = 9;
+    SFX.play('goal'); if (mode === 'host') bcastFast({ type: 'sfx', sfxName: 'goal' });
+    goalFlash = 0.5; goalColor = wt === 0 ? '#00e5ff' : '#ffc400'; shakeT = 0.25;
+    addBurst(wt === 0 ? WORLD_W - 700 : 700, 320, goalColor, 34, true);
+    if (scores[wt] >= targetScore) {
+      matchOver = true; winTeam = wt;
+      $('overTitle').textContent = wt === 0 ? 'فاز الفريق الأزرق! 🔵' : 'فاز الفريق الذهبي! 🟡';
+      $('overTitle').style.color = wt === 0 ? '#67e8f9' : '#fcd34d';
+      $('overNames').textContent = players.filter((p) => p.team === wt).map((p) => p.name).join(' • ');
+      $('overScore').innerHTML = `<span style="color:#67e8f9">${scores[0]}</span> - <span style="color:#fcd34d">${scores[1]}</span>`;
+      $('btnPlayAgain').classList.toggle('hidden', mode === 'guest');
+      $('overModal').classList.remove('hidden');
+    } else {
+      resetTimer = 1.25; showBanner(wt === 0 ? 'نقطة للفريق الأزرق! 🔵' : 'نقطة للفريق الذهبي! 🟡', 1050);
+    }
+    updateGameHud();
+  };
+
+  const getBotInput = (p) => {
+    const inp = { left: false, right: false, jump: false, shootHold: false };
+    const b = balls[0]; if (!b) return inp;
+    const isL = p.team === 0, isFront = p.idx === 1 || p.idx === 2;
+    const home = SLOT_SPAWN_X[p.idx];
+    const onMySide = isL ? b.x < NET_X + 60 : b.x > NET_X - 60;
+    const myZone = isL ? (isFront ? b.x > 840 : b.x <= 840) : (isFront ? b.x < WORLD_W - 840 : b.x >= WORLD_W - 840);
+    const tx = onMySide && myZone ? b.x + (isL ? -26 : 26) : home;
+    if (tx < p.x - 18) inp.left = true; else if (tx > p.x + 18) inp.right = true;
+    const dist = Math.hypot(b.x - p.x, b.y - p.y);
+    if (onMySide && myZone && b.y < GROUND_Y - 165 && Math.abs(b.x - p.x) < 150 && p.onG) inp.jump = true;
+    if (onMySide && dist < 130) inp.shootHold = true;
+    return inp;
+  };
+
+  const updatePhysics = (dt) => {
+    if (shakeT > 0) shakeT = Math.max(0, shakeT - dt);
+    if (goalFlash > 0) goalFlash = Math.max(0, goalFlash - dt);
+    wallFlashL = Math.max(0, wallFlashL - dt * 2.6); wallFlashR = Math.max(0, wallFlashR - dt * 2.6);
+    netVel += (-netRipple * 140 - netVel * 11) * dt; netRipple += netVel * dt;
+    netRaise = netRaise.map((v) => Math.max(0, v - dt));
+    slowBall = slowBall.map((v) => Math.max(0, v - dt));
+    heavyDrop = heavyDrop.map((v) => Math.max(0, v - dt));
+    if (invisT > 0) { invisT = Math.max(0, invisT - dt); if (invisT <= 0) invisTeam = -1; }
+    if (splitT > 0) { splitT = Math.max(0, splitT - dt); if (splitT <= 0 && balls.length > 1) balls.length = 1; }
+    if (resetTimer > 0) { resetTimer -= dt; if (resetTimer <= 0 && !matchOver) resetServe(); return; }
+    if (matchOver) return;
+
+    const pSpd = PLAYER_SPEED[cfg.speed], bSpd = BALL_SPEED[cfg.speed];
+    const netTop = GROUND_Y - NET_H - (netRaise[0] > 0 || netRaise[1] > 0 ? 155 : 0);
+
+    players.forEach((p, i) => {
+      const inp = i === mySlot ? localInput : p.isHuman ? (remoteInputs[i] || {}) : getBotInput(p);
+      if (p.speedT > 0) p.speedT = Math.max(0, p.speedT - dt);
+      const spd = 820 * pSpd * (p.speedT > 0 ? 1.48 : 1);
+      if (inp.left) p.vx = -spd; else if (inp.right) p.vx = spd; else p.vx *= 0.8;
+      if (inp.jump && p.onG) { p.vy = p.superJump ? -1290 : -1010; p.superJump = false; p.onG = false; SFX.play('jump'); }
+      p.vy += 2680 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      const minX = p.team === 0 ? WALL_L + 58 : NET_X + NET_W / 2 + 56;
+      const maxX = p.team === 0 ? NET_X - NET_W / 2 - 56 : WALL_R - 58;
+      p.x = Math.max(minX, Math.min(maxX, p.x));
+      if (p.y >= BOOT_Y_REST) { p.y = BOOT_Y_REST; p.vy = 0; p.onG = true; }
+      if (p.kick > 0) p.kick = Math.max(0, p.kick - dt * 3.8);
+      if (inp.shootHold) { shootCharge[i] = Math.min(1, shootCharge[i] + dt * 2.35); fired[i] = false; }
+      else if (wasShoot[i] && !fired[i]) { p.kick = 1; fired[i] = true; shootCharge[i] = 0; }
+      wasShoot[i] = !!inp.shootHold;
+    });
+    $('chargeFill').style.height = Math.round((shootCharge[mySlot] || 0) * 100) + '%';
+
+    balls.forEach((b) => {
+      const side = b.x < NET_X ? 0 : 1;
+      const gScale = (slowBall[side] > 0 ? 0.56 : 1) * (heavyDrop[side] > 0 ? 1.55 : 1);
+      b.vy += BALL_GRAV * gScale * dt;
+      b.x += b.vx * dt * (slowBall[side] > 0 ? 0.68 : 1);
+      b.y += b.vy * dt * (slowBall[side] > 0 ? 0.68 : 1);
+      b.rot += b.vx * dt * 0.025;
+      b.bCd = Math.max(0, b.bCd - dt); b.wCd = Math.max(0, b.wCd - dt); b.nCd = Math.max(0, b.nCd - dt);
+      b.pg = Math.max(0, b.pg - dt * 1.4);
+
+      if (b.x - BALL_R < WALL_L) { b.x = WALL_L + BALL_R; b.vx = Math.abs(b.vx) * WALL_REST; b.bL = 0; b.tL = Math.max(b.tL, 1); wallFlashL = 1; SFX.play('bounce', 0.9); addWave(WALL_L, b.y, '#00e5ff', 80); }
+      if (b.x + BALL_R > WALL_R) { b.x = WALL_R - BALL_R; b.vx = -Math.abs(b.vx) * WALL_REST; b.bR = 0; b.tR = Math.max(b.tR, 1); wallFlashR = 1; SFX.play('bounce', 0.9); addWave(WALL_R, b.y, '#ffc400', 80); }
+      if (b.y - BALL_R < CEIL_Y) { b.y = CEIL_Y + BALL_R; b.vy = Math.abs(b.vy) * 0.85; }
+      if (Math.abs(b.x - NET_X) < NET_W / 2 + BALL_R && b.y + BALL_R > netTop && b.nCd <= 0) {
+        b.nCd = 0.08; netVel = b.vx > 0 ? 22 : -22;
+        if (b.y < netTop + 18) { b.y = netTop - BALL_R; b.vy = -Math.abs(b.vy) * 0.72; }
+        else { b.vx = (b.x < NET_X ? -1 : 1) * Math.max(220, Math.abs(b.vx) * 0.72); b.x = b.x < NET_X ? NET_X - NET_W / 2 - BALL_R : NET_X + NET_W / 2 + BALL_R; }
+        b.bL = 0; b.bR = 0; SFX.play('bounce', 0.8);
+      }
+
+      players.forEach((p, idx) => {
+        const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy);
+        if (d < BALL_R + 54) {
+          const isSuper = p.superShoot;
+          const pow = (isSuper ? 1.55 : 1) * (1 + (shootCharge[idx] || 0) * 0.45) * bSpd;
+          const dir = p.team === 0 ? 1 : -1;
+          b.vx = dir * Math.max(760, 1280 * pow); b.vy = isSuper ? -680 : -920 * Math.min(1.15, pow + 0.35);
+          b.x = p.x + (dx / (d || 1)) * (BALL_R + 58); b.y = p.y + (dy / (d || 1)) * (BALL_R + 58);
+          b.bL = 0; b.bR = 0; b.tL = 0; b.tR = 0; b.ls = idx; p.kick = 1;
+          if (isSuper) { p.superShoot = false; b.pg = 1.4; shakeT = 0.14; addWave(b.x, b.y, '#f97316', 140); }
+          addBurst(b.x, b.y, p.team === 0 ? '#00e5ff' : '#ffc400', isSuper ? 22 : 10, false);
+          SFX.play('kick', isSuper ? 1.4 : 1);
+          if (mode === 'host') bcastFast({ type: 'sfx', sfxName: 'kick', arg: isSuper ? 1.4 : 1 });
+        }
+      });
+
+      if (b.y + BALL_R >= GROUND_Y && b.bCd <= 0) {
+        b.y = GROUND_Y - BALL_R; b.vy = -Math.max(460, Math.abs(b.vy) * FLOOR_REST); b.bCd = 0.08;
+        SFX.play('bounce', 1); addWave(b.x, GROUND_Y, side === 0 ? '#00e5ff' : '#ffc400', 76);
+        if (side === 0) { b.bL++; if (b.bL >= 2) awardPoint(1); }
+        else { b.bR++; if (b.bR >= 2) awardPoint(0); }
+      }
+      b.trail.unshift({ x: b.x, y: b.y }); if (b.trail.length > 18) b.trail.pop();
+    });
+
+    for (let i = particles.length - 1; i >= 0; i--) { const pt = particles[i]; pt.life -= dt; pt.vy += (pt.conf ? 520 : 880) * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; if (pt.life <= 0) particles.splice(i, 1); }
+    for (let i = shockwaves.length - 1; i >= 0; i--) { const sw = shockwaves[i]; sw.life -= dt; sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 9); if (sw.life <= 0) shockwaves.splice(i, 1); }
+    motes.forEach((m) => { m.x += m.vx * dt; m.y += m.vy * dt; m.p += dt * 1.4; if (m.y < 20) { m.y = GROUND_Y - 20; m.x = Math.random() * WORLD_W; } });
+  };
+
+  const applySnapshot = (st) => {
+    st.p.forEach((sp, i) => { if (players[i]) { players[i].tx = sp.x; players[i].ty = sp.y; players[i].kick = sp.k; players[i].speedT = sp.st; players[i].superShoot = sp.ss; sp.u.forEach((u, ci) => { if (players[i].cards[ci]) players[i].cards[ci].used = u; }); } });
+    balls = st.b.map((sb) => ({ ...sb, rot: 0, trail: [] }));
+    const changed = scores[0] !== st.s[0] || scores[1] !== st.s[1] || targetScore !== st.t;
+    scores = st.s; targetScore = st.t; netRaise = st.nr; invisT = st.invT; invisTeam = st.inv;
+    if (changed) updateGameHud();
+  };
+
+  const renderGame = (dt, tNow) => {
+    const court = COURT_STYLES[cfg.court], bt = BALL_STYLES[cfg.ball], ns = NET_STYLES[cfg.net];
+    if (mode === 'guest') {
+      players.forEach((p) => { p.x += (p.tx - p.x) * Math.min(1, dt * 16); p.y += (p.ty - p.y) * Math.min(1, dt * 16); });
+    }
+    const targetCx = cameraMode === 'full' ? WORLD_W / 2 : balls[0] ? Math.max(920, Math.min(WORLD_W - 920, balls[0].x)) : NET_X;
+    const targetSpan = cameraMode === 'full' ? WORLD_W : 2420;
+    cam.cx += (targetCx - cam.cx) * Math.min(1, dt * 5.2);
+    cam.span += (targetSpan - cam.span) * Math.min(1, dt * 5.2);
+
+    ctx.save(); ctx.scale(dpr, dpr);
+    const sky = ctx.createLinearGradient(0, 0, 0, viewH);
+    sky.addColorStop(0, court.sky1); sky.addColorStop(1, court.sky2);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, viewW, viewH);
+
+    const sc = Math.min(viewW / cam.span, viewH / (WORLD_H - 10));
+    const sx = shakeT > 0 ? (Math.random() - 0.5) * 14 : 0, sy = shakeT > 0 ? (Math.random() - 0.5) * 10 : 0;
+    ctx.translate(viewW / 2 - cam.cx * sc + sx, (viewH - WORLD_H * sc) / 2 + sy); ctx.scale(sc, sc);
+
+    // Sweeping floodlights
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    [400, 1200, NET_X, WORLD_W - 1200, WORLD_W - 400].forEach((tx, idx) => {
+      const sway = Math.sin(tNow * 0.45 + idx * 1.4) * 180;
+      const bm = ctx.createLinearGradient(tx, 0, tx + sway, GROUND_Y);
+      bm.addColorStop(0, court.beam); bm.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bm; ctx.beginPath();
+      ctx.moveTo(tx - 60, CEIL_Y); ctx.lineTo(tx + 60, CEIL_Y); ctx.lineTo(tx + sway + 340, GROUND_Y); ctx.lineTo(tx + sway - 340, GROUND_Y); ctx.closePath(); ctx.fill();
+    });
+    ctx.restore();
+
+    // Floor & lines
+    const fg = ctx.createLinearGradient(0, GROUND_Y, 0, WORLD_H);
+    fg.addColorStop(0, court.f1); fg.addColorStop(1, court.f2);
+    ctx.fillStyle = fg; ctx.fillRect(WALL_L, GROUND_Y, WALL_R - WALL_L, WORLD_H - GROUND_Y);
+    ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.fillRect(WALL_L, GROUND_Y, WALL_R - WALL_L, 5);
+    ctx.fillRect(WALL_L, CEIL_Y, 8, GROUND_Y - CEIL_Y); ctx.fillRect(WALL_R - 8, CEIL_Y, 8, GROUND_Y - CEIL_Y);
+    if (wallFlashL > 0) { ctx.fillStyle = `rgba(0,229,255,${wallFlashL * 0.55})`; ctx.fillRect(WALL_L, CEIL_Y, 22, GROUND_Y - CEIL_Y); }
+    if (wallFlashR > 0) { ctx.fillStyle = `rgba(255,196,0,${wallFlashR * 0.55})`; ctx.fillRect(WALL_R - 22, CEIL_Y, 22, GROUND_Y - CEIL_Y); }
+
+    // Ambient motes
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    motes.forEach((m) => { ctx.globalAlpha = m.a; ctx.fillStyle = '#e0f2fe'; ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill(); });
+    ctx.restore();
+
+    // Net with spring ripple
+    const netTop = GROUND_Y - NET_H - (netRaise[0] > 0 || netRaise[1] > 0 ? 155 : 0);
+    ctx.fillStyle = ns.mesh; ctx.fillRect(NET_X - NET_W / 2 + netRipple, netTop, NET_W, GROUND_Y - netTop);
+    ctx.fillStyle = ns.tape; ctx.fillRect(NET_X - NET_W / 2 - 2 + netRipple, netTop - 6, NET_W + 4, 14);
+    if (netRaise[0] > 0 || netRaise[1] > 0) { ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 4; ctx.strokeRect(NET_X - NET_W / 2 - 2, netTop, NET_W + 4, GROUND_Y - netTop); }
+
+    // Shockwaves
+    shockwaves.forEach((sw) => {
+      ctx.save(); ctx.globalAlpha = Math.max(0, sw.life / sw.maxLife) * 0.8; ctx.strokeStyle = sw.color; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    });
+
+    // Players (with local emerald ground ring & active buff halos)
+    players.forEach((p, idx) => {
+      if (idx === mySlot) {
+        ctx.save(); ctx.strokeStyle = 'rgba(0,230,118,0.85)'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.ellipse(p.x, GROUND_Y + 2, 62, 12, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      }
+      ctx.save(); ctx.translate(p.x, p.y);
+      if (p.speedT > 0 || p.superShoot) {
+        ctx.strokeStyle = p.superShoot ? '#f97316' : '#00e5ff'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(0, 0, 58, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.scale((p.team === 0 ? 1 : -1) * BOOT_SCALE, BOOT_SCALE);
+      ctx.rotate(-Math.sin((p.kick || 0) * Math.PI) * 0.7);
+      drawBootShape(ctx, BOOT_STYLES[p.bootStyle] || BOOT_STYLES[0], 1);
+      ctx.restore();
+      ctx.font = '900 18px Cairo, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = idx === mySlot ? '#6ee7b7' : p.team === 0 ? '#a5f3fc' : '#fde68a';
+      ctx.fillText(p.name, p.x, p.y - 68);
+    });
+
+    // Balls (ribbon trail, glow, bounce warning)
+    const myTeam = players[mySlot]?.team ?? 0;
+    balls.forEach((b) => {
+      const hidden = invisT > 0 && invisTeam === myTeam;
+      ctx.save(); ctx.globalAlpha = hidden ? 0.14 : 1;
+      b.trail.forEach((pt, i) => {
+        const r = 1 - i / b.trail.length;
+        ctx.globalAlpha = (hidden ? 0.05 : r * 0.36); ctx.fillStyle = b.pg > 0 ? '#f97316' : bt.glow;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, Math.max(4, BALL_R * r * 0.9), 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.globalAlpha = hidden ? 0.14 : 1;
+      ctx.fillStyle = b.pg > 0 ? '#f97316' : bt.main; ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = bt.seam; ctx.stroke();
+      ctx.restore();
+      if ((b.x < NET_X ? b.bL : b.bR) >= 1) {
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.ellipse(b.x, GROUND_Y + 2, 46, 10, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+    });
+
+    // Particles
+    particles.forEach((pt) => {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife); ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    if (goalFlash > 0) { ctx.fillStyle = goalColor; ctx.globalAlpha = goalFlash * 0.28; ctx.fillRect(0, 0, WORLD_W, WORLD_H); ctx.globalAlpha = 1; }
+    ctx.restore();
+  };
+
+  const stopGame = () => { running = false; if (rafId) cancelAnimationFrame(rafId); rafId = 0; $('overModal').classList.add('hidden'); };
+  const startMatch = () => {
+    showScreen('game'); resizeGame();
+    scores = [0, 0]; targetScore = 8; matchOver = false; resetTimer = 0; serveSide = 0; particles = []; shockwaves = [];
+    players = roster.map((r, i) => ({
+      idx: i, team: r.team, name: r.name, bootStyle: r.boot, isHuman: r.isHuman,
+      x: SLOT_SPAWN_X[i], y: BOOT_Y_REST, vx: 0, vy: 0, onG: true, kick: 0, speedT: 0, superShoot: false, superJump: false,
+      tx: SLOT_SPAWN_X[i], ty: BOOT_Y_REST,
+      cards: r.cards.map((id) => ({ id, used: false }))
+    }));
+    resetServe(); updateGameHud(); running = true; lastT = performance.now();
+    const loop = (now) => {
+      if (!running) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000)); lastT = now;
+      if (mode !== 'guest') {
+        updatePhysics(dt);
+        if (mode === 'host') {
+          sendAcc += dt;
+          if (sendAcc >= 0.032) {
+            sendAcc = 0;
+            bcastFast({ type: 'state', state: { seq: ++netSeq, p: players.map((p) => ({ x: p.x, y: p.y, k: p.kick, st: p.speedT, ss: p.superShoot, u: p.cards.map((c) => c.used) })), b: balls.map((b) => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, bL: b.bL, bR: b.bR, pg: b.pg })), s: scores, t: targetScore, nr: netRaise, inv: invisTeam, invT: invisT } });
+          }
+        }
+      }
+      renderGame(dt, now * 0.001);
+      rafId = requestAnimationFrame(loop);
+    };
+    rafId = requestAnimationFrame(loop);
+  };
+
+  /* ==================== INPUTS & UI WIRING ==================== */
+  const syncInput = () => {
+    const nxt = { left: kbIn.left || touchIn.left, right: kbIn.right || touchIn.right, jump: kbIn.jump || touchIn.jump, shootHold: kbIn.shootHold || touchIn.shootHold };
+    const changed = JSON.stringify(nxt) !== JSON.stringify(localInput);
+    localInput = nxt;
+    document.querySelectorAll('[data-ctrl]').forEach((b) => b.classList.toggle('pressed', !!localInput[b.dataset.ctrl]));
+    if (changed && mode === 'guest' && guestEntry && canFast(guestEntry)) sendRaw(guestEntry, { type: 'input', seq: ++inputSeq, input: localInput });
+  };
+  const keyMap = (e) => {
+    const c = e.code || '', k = (e.key || '').toLowerCase();
+    if (c === 'ArrowLeft' || c === 'KeyA' || k === 'ش') return 'left';
+    if (c === 'ArrowRight' || c === 'KeyD' || k === 'ي') return 'right';
+    if (c === 'ArrowUp' || c === 'KeyW' || c === 'Space' || k === 'ص') return 'jump';
+    if (['Enter', 'KeyF', 'KeyJ', 'KeyK', 'KeyS', 'ArrowDown'].includes(c)) return 'shootHold';
+    return null;
+  };
+  window.addEventListener('keydown', (e) => {
+    if (!running) return; SFX.unlock();
+    const a = keyMap(e); if (a) { e.preventDefault(); kbIn[a] = true; syncInput(); }
+    else if (e.key === '1') { if (mode === 'guest' && guestEntry) sendRel(guestEntry, { type: 'useCard', slotIdx: 0 }); else activateCard(mySlot, 0); }
+    else if (e.key === '2') { if (mode === 'guest' && guestEntry) sendRel(guestEntry, { type: 'useCard', slotIdx: 1 }); else activateCard(mySlot, 1); }
+  });
+  window.addEventListener('keyup', (e) => { const a = keyMap(e); if (a) { kbIn[a] = false; syncInput(); } });
+  document.querySelectorAll('[data-ctrl]').forEach((btn) => {
+    const act = btn.dataset.ctrl;
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); SFX.unlock(); touchIn[act] = true; syncInput(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => btn.addEventListener(ev, () => { touchIn[act] = false; syncInput(); }));
+  });
+
+  const goHome = () => { stopGame(); destroyPeer(); swapSlot = null; showScreen('menu'); };
+  $('btnHomeTop').onclick = $('btnLobbyBack').onclick = $('btnGameHome').onclick = $('btnOverMenu').onclick = () => { SFX.play('click'); goHome(); };
+  $('btnHelp').onclick = () => { SFX.unlock(); SFX.play('click'); $('helpModal').classList.remove('hidden'); };
+  $('btnCloseHelp').onclick = () => { SFX.play('click'); $('helpModal').classList.add('hidden'); };
+  const toggleMusic = () => { SFX.unlock(); musicOn = !musicOn; SFX.setMusic(musicOn); $('btnMusicTop').classList.toggle('active', musicOn); $('btnMusicGame').classList.toggle('active', musicOn); $('btnMusicTop').textContent = musicOn ? '🎵 موسيقى' : '🎵 صامت'; SFX.play('click'); };
+  const toggleMute = () => { SFX.unlock(); muted = !muted; SFX.setMuted(muted); $('btnMuteTop').textContent = muted ? '🔇 مكتوم' : '🔊 الصوت'; $('btnMuteGame').textContent = muted ? '🔇' : '🔊'; };
+  $('btnMusicTop').onclick = $('btnMusicGame').onclick = toggleMusic;
+  $('btnMuteTop').onclick = $('btnMuteGame').onclick = toggleMute;
+  $('btnCamera').onclick = () => { SFX.play('click'); cameraMode = cameraMode === 'smart' ? 'full' : 'smart'; $('btnCamera').textContent = cameraMode === 'smart' ? '🎥 ذكي' : '🎥 كامل'; };
+  $('btnSingle').onclick = () => { SFX.unlock(); SFX.play('click'); destroyPeer(); mode = 'single'; mySlot = 0; roster = makeDefaultRoster(); showScreen('lobby'); renderLobby(); };
+  $('btnOnline').onclick = () => { SFX.unlock(); SFX.play('click'); showScreen('lobby'); startHost(); };
+  $('btnNewCode').onclick = () => { SFX.play('click'); startHost(); };
+  $('btnJoinRoom').onclick = () => { SFX.play('click'); joinRoom(); };
+  $('btnCopyCode').onclick = () => {
+    const ok = () => { $('btnCopyCode').textContent = '✓ تم النسخ'; setTimeout(() => ($('btnCopyCode').textContent = '📋 نسخ'), 1400); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(roomCode).then(ok).catch(ok);
+    else { const t = document.createElement('textarea'); t.value = roomCode; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch {} document.body.removeChild(t); ok(); }
+  };
+  $('btnStartLobby').onclick = () => {
+    SFX.unlock(); SFX.play('click');
+    roster.forEach((s) => { s.ready = !s.isHuman; s.cards = []; });
+    if (mode === 'host') bcastRel({ type: 'startWheel', slots: roster, settings: sharedSettings() });
+    openWheel('أدر العجلة مرتين لاختيار قوتيك');
+  };
+  $('btnPlayAgain').onclick = () => {
+    SFX.play('click'); $('overModal').classList.add('hidden');
+    roster.forEach((s) => { s.ready = !s.isHuman; s.cards = []; });
+    if (mode === 'host') bcastRel({ type: 'rematch', slots: roster });
+    openWheel('مباراة جديدة! أدر العجلة مرتين');
+  };
+  showScreen('menu');
+})();
+</script>
+</body>
+</html>

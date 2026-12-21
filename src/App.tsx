@@ -5,467 +5,1016 @@ import {
   COURT_STYLES,
   NET_STYLES,
   POWER_CARDS,
+  SLOT_ROLES,
+  SPINS_PER_PLAYER,
+  createDefaultRoster,
   loadSavedConfig,
   saveConfig,
   shuffleCardIds,
+  type CameraMode,
   type GameConfig,
   type GameMode,
   type InputState,
   type PowerCardId,
-  type ScreenId,
+  type RosterSlot,
+  type SharedMatchSettings,
   type SpeedLevel,
 } from './game/constants';
 import { SFX } from './game/audio';
-import { PeerManager, type NetMessage } from './game/peer';
-import { TallBallEngine, type HudSnapshot } from './game/engine';
+import { PeerManager2v2, type NetMessage } from './game/peer';
+import { TallBall2v2Engine, type HudSnapshot } from './game/engine';
 import { SilhouetteBackground } from './components/SilhouetteBackground';
 import { WheelScreen } from './components/WheelScreen';
 import { InstructionsModal } from './components/InstructionsModal';
 
-interface RemoteInfo {
-  name: string;
-  boot: number;
-  cards: PowerCardId[] | null;
-}
+type AppScreen = 'menu' | 'lobby' | 'wheel' | 'game';
+
+const SPEED_OPTIONS: { id: SpeedLevel; label: string }[] = [
+  { id: 'slow', label: 'بطيئة' },
+  { id: 'normal', label: 'عادية' },
+  { id: 'fast', label: 'سريعة' },
+];
+
+const INITIAL_HUD: HudSnapshot = {
+  mySlot: 0,
+  t0Names: 'البطل • رفيق آلي',
+  t1Names: 'منافس 1 • منافس 2',
+  t0Cards: [],
+  t1Cards: [],
+  myCards: [],
+  score0: 0,
+  score1: 0,
+  targetScore: 8,
+  banner: null,
+  matchOver: null,
+};
 
 const EMPTY_INPUT: InputState = { left: false, right: false, jump: false, shootHold: false };
 
+function cloneRoster(slots: RosterSlot[]): RosterSlot[] {
+  return slots.map((s) => ({ ...s, cards: [...s.cards] }));
+}
+
+function getDefaultBotName(slot: number): string {
+  if (slot === 0) return 'حارس آلي';
+  if (slot === 1) return 'رفيق آلي';
+  if (slot === 2) return 'منافس 1';
+  return 'منافس 2';
+}
+
+function copyTextFallback(text: string): Promise<boolean> {
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard
+      .writeText(text)
+      .then(() => true)
+      .catch(() => execTextareaCopy(text));
+  }
+  return Promise.resolve(execTextareaCopy(text));
+}
+
+function execTextareaCopy(text: string): boolean {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
   const [config, setConfig] = useState<GameConfig>(() => loadSavedConfig());
-  const [screen, setScreen] = useState<ScreenId>('menu');
-  const [muted, setMuted] = useState(false);
-  const [musicMuted, setMusicMuted] = useState(false);
-  const [instOpen, setInstOpen] = useState(false);
-  const [rotateDismissed, setRotateDismissed] = useState(false);
+  const [screen, setScreen] = useState<AppScreen>('menu');
+  const [mode, setMode] = useState<GameMode>('single');
+  const [cameraMode, setCameraMode] = useState<CameraMode>('smart');
+  const [mySlot, setMySlot] = useState<number>(0);
+  const [roster, setRoster] = useState<RosterSlot[]>(() => createDefaultRoster(loadSavedConfig()));
+  const [swapSlot, setSwapSlot] = useState<number | null>(null);
 
-  // Lobby state
-  const [roomCode, setRoomCode] = useState('...');
-  const [joinCode, setJoinCode] = useState('');
-  const [lobbyStatus, setLobbyStatus] = useState('جاري تجهيز الاتصال...');
-  const [lobbyState, setLobbyState] = useState<'connecting' | 'waiting' | 'paired' | 'error'>('connecting');
+  const [muted, setMuted] = useState(false);
+  const [musicEnabled, setMusicEnabled] = useState(true);
+  const [showInstructions, setShowInstructions] = useState(false);
+
+  const [roomCode, setRoomCode] = useState('TB----');
+  const [joinInput, setJoinInput] = useState('');
+  const [copyLabel, setCopyLabel] = useState('📋 نسخ');
+  const [netStatus, setNetStatus] = useState<{
+    text: string;
+    state: 'connecting' | 'waiting' | 'paired' | 'error';
+  }>({ text: 'جاري تجهيز الغرفة...', state: 'waiting' });
   const [rttMs, setRttMs] = useState<number | null>(null);
 
-  // Wheel state
-  const [wheelKey, setWheelKey] = useState(0);
+  const [wheelSessionKey, setWheelSessionKey] = useState(0);
   const [wheelStatus, setWheelStatus] = useState('');
-
-  // Gameplay HUD state
-  const [hud, setHud] = useState<HudSnapshot | null>(null);
-  const [charge, setCharge] = useState(0);
-  const [activeCtrls, setActiveCtrls] = useState<InputState>(EMPTY_INPUT);
-
-  // Refs for synchronous game/network coordination
-  const configRef = useRef<GameConfig>(config);
-  configRef.current = config;
-  const screenRef = useRef<ScreenId>(screen);
-  screenRef.current = screen;
-
-  const modeRef = useRef<GameMode>('single');
-  const peerRef = useRef<PeerManager | null>(null);
-  const remoteInfoRef = useRef<RemoteInfo>({ name: 'المنافس', boot: 1, cards: null });
-  const myCardsRef = useRef<PowerCardId[]>([]);
-  const wheelStartingRef = useRef(false);
-  const transitionTimerRef = useRef<number | null>(null);
+  const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [chargePct, setChargePct] = useState(0);
+  const [activeCtrl, setActiveCtrl] = useState<InputState>(EMPTY_INPUT);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const engineRef = useRef<TallBallEngine | null>(null);
-  const btnLeftRef = useRef<HTMLButtonElement | null>(null);
-  const btnRightRef = useRef<HTMLButtonElement | null>(null);
-  const btnJumpRef = useRef<HTMLButtonElement | null>(null);
-  const btnShootRef = useRef<HTMLButtonElement | null>(null);
-  const touchControlsRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<TallBall2v2Engine | null>(null);
+  const peerRef = useRef<PeerManager2v2 | null>(null);
+  const controlsRef = useRef<HTMLDivElement | null>(null);
+  const activeTouchesRef = useRef<Map<number, keyof InputState>>(new Map());
+  const mouseDownRef = useRef<keyof InputState | null>(null);
 
-  // Unlock audio on first user gesture anywhere & pause music when tab is hidden
+  const configRef = useRef(config);
+  configRef.current = config;
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const mySlotRef = useRef(mySlot);
+  mySlotRef.current = mySlot;
+  const rosterRef = useRef(roster);
+  rosterRef.current = roster;
+  const cameraModeRef = useRef(cameraMode);
+  cameraModeRef.current = cameraMode;
+
   useEffect(() => {
-    const unlock = () => SFX.unlock();
-    const onVis = () => SFX.setPageHidden(document.hidden);
-    const events: (keyof DocumentEventMap)[] = ['touchstart', 'pointerdown', 'mousedown', 'keydown'];
-    events.forEach((ev) => document.addEventListener(ev, unlock, { capture: true, passive: true }));
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      events.forEach((ev) => document.removeEventListener(ev, unlock, { capture: true }));
-      document.removeEventListener('visibilitychange', onVis);
-    };
-  }, []);
+    saveConfig(config);
+  }, [config]);
 
-  // Switch between soft menu music and upbeat light match groove
   useEffect(() => {
     SFX.setMusicMode(screen === 'game' ? 'match' : 'menu');
   }, [screen]);
 
-  const clearTransitionTimer = useCallback(() => {
-    if (transitionTimerRef.current !== null) {
-      window.clearTimeout(transitionTimerRef.current);
-      transitionTimerRef.current = null;
-    }
-  }, []);
-
-  const updateConfig = useCallback((patch: Partial<GameConfig>) => {
-    setConfig((prev) => {
-      const next = { ...prev, ...patch };
-      saveConfig(next);
-      return next;
-    });
-  }, []);
-
-  const toggleMute = useCallback(() => {
-    setMuted(SFX.toggleMute());
-  }, []);
-
-  const toggleMusic = useCallback(() => {
-    setMusicMuted(SFX.toggleMusic());
-  }, []);
-
-  const startMatchNow = useCallback(() => {
-    clearTransitionTimer();
-    wheelStartingRef.current = false;
-    setHud(null);
-    setCharge(0);
-    setActiveCtrls(EMPTY_INPUT);
-    setScreen('game');
-  }, [clearTransitionTimer]);
-
-  // Mount & start TallBallEngine when entering gameplay screen
   useEffect(() => {
-    if (screen !== 'game') {
-      if (engineRef.current) {
-        engineRef.current.stop();
-        engineRef.current = null;
-      }
-      return;
-    }
+    const unlockOnce = () => {
+      SFX.unlock();
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('keydown', unlockOnce, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
+  }, []);
+
+  const sharedSettingsFromConfig = useCallback((cfg: GameConfig): SharedMatchSettings => {
+    return {
+      court: cfg.court,
+      ball: cfg.ball,
+      net: cfg.net,
+      speed: cfg.speed,
+    };
+  }, []);
+
+  const applySharedSettings = useCallback((settings: SharedMatchSettings) => {
+    setConfig((prev) => ({
+      ...prev,
+      court: settings.court,
+      ball: settings.ball,
+      net: settings.net,
+      speed: settings.speed,
+    }));
+  }, []);
+
+  const getOrCreateEngine = useCallback(() => {
+    if (engineRef.current) return engineRef.current;
     const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
-
-    const engine = new TallBallEngine(canvas, configRef.current, {
-      onHudUpdate: (snap) => setHud(snap),
-      onChargeUpdate: (val) => setCharge(val),
-      onControlHighlight: (inp) => setActiveCtrls(inp),
+    if (!canvas) return null;
+    const engine = new TallBall2v2Engine(canvas, configRef.current, {
+      onHudUpdate: setHud,
+      onChargeUpdate: (val) => setChargePct(Math.round(val * 100)),
+      onControlHighlight: setActiveCtrl,
     });
     engineRef.current = engine;
+    return engine;
+  }, []);
 
-    engine.start({
-      config: configRef.current,
-      mode: modeRef.current,
-      myCards: myCardsRef.current.length === 3 ? myCardsRef.current : shuffleCardIds(3),
-      remoteName: remoteInfoRef.current.name,
-      remoteBoot: remoteInfoRef.current.boot,
-      remoteCards: remoteInfoRef.current.cards || shuffleCardIds(3),
-      peerManager: peerRef.current,
-    });
+  const launchMatch = useCallback(
+    (activeRoster: RosterSlot[], activeMode: GameMode, activeSlot: number, activeCfg: GameConfig) => {
+      setScreen('game');
+      setChargePct(0);
+      setActiveCtrl(EMPTY_INPUT);
+      setSwapSlot(null);
+      requestAnimationFrame(() => {
+        const engine = getOrCreateEngine();
+        if (!engine) return;
+        engine.start({
+          config: activeCfg,
+          mode: activeMode,
+          mySlot: activeSlot,
+          roster: activeRoster,
+          cameraMode: cameraModeRef.current,
+          peerManager: peerRef.current,
+        });
+      });
+    },
+    [getOrCreateEngine]
+  );
 
-    const onResize = () => engine.handleResize();
-    const onOrient = () => {
-      window.setTimeout(onResize, 60);
-      window.setTimeout(onResize, 260);
-    };
-    const onKeyDown = (e: KeyboardEvent) => engine.handleKeyDown(e);
-    const onKeyUp = (e: KeyboardEvent) => engine.handleKeyUp(e);
-    const onBlur = () => engine.clearAllInputs();
-    const onVis = () => engine.handleVisibilityChange();
-    const onMouseUp = () => {
-      if (engine.mouseInput.left || engine.mouseInput.right || engine.mouseInput.jump || engine.mouseInput.shootHold) {
-        engine.mouseInput = { left: false, right: false, jump: false, shootHold: false };
-        engine.syncCombinedInput();
+  const checkAllHumansReady = useCallback(
+    (slots: RosterSlot[]) => {
+      if (modeRef.current !== 'host') return;
+      const humans = slots.filter((s) => s.isHuman);
+      const readyHumans = humans.filter((s) => s.ready && s.cards.length === SPINS_PER_PLAYER);
+      const readyCount = readyHumans.length;
+      const totalHumans = humans.length;
+
+      setWheelStatus(
+        readyCount < totalHumans
+          ? `جاهز: ${readyCount} / ${totalHumans} لاعبين... بانتظار البقية`
+          : 'الجميع جاهز! تنطلق المباراة الآن...'
+      );
+      peerRef.current?.broadcastReliable({
+        type: 'wheelProgress',
+        readyCount,
+        totalHumans,
+      });
+
+      if (readyCount === totalHumans) {
+        const finalized = slots.map((s) =>
+          s.isHuman ? { ...s, cards: [...s.cards] } : { ...s, ready: true, cards: shuffleCardIds(SPINS_PER_PLAYER) }
+        );
+        rosterRef.current = finalized;
+        setRoster(finalized);
+        const settings = sharedSettingsFromConfig(configRef.current);
+        peerRef.current?.broadcastReliable({
+          type: 'beginMatch',
+          slots: finalized,
+          settings,
+        });
+        window.setTimeout(() => {
+          if (screenRef.current === 'wheel' && modeRef.current === 'host') {
+            launchMatch(finalized, 'host', mySlotRef.current, configRef.current);
+          }
+        }, 550);
       }
-    };
+    },
+    [launchMatch, sharedSettingsFromConfig]
+  );
 
-    window.addEventListener('resize', onResize);
-    window.visualViewport?.addEventListener('resize', onResize);
-    window.addEventListener('orientationchange', onOrient);
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
-    document.addEventListener('visibilitychange', onVis);
-    window.addEventListener('mouseup', onMouseUp);
+  const openWheelScreen = useCallback(
+    (initialRoster: RosterSlot[], statusText: string) => {
+      engineRef.current?.stop();
+      setRoster(initialRoster);
+      rosterRef.current = initialRoster;
+      setSwapSlot(null);
+      setWheelStatus(statusText);
+      setWheelSessionKey((k) => k + 1);
+      setScreen('wheel');
+    },
+    []
+  );
 
-    return () => {
-      window.removeEventListener('resize', onResize);
-      window.visualViewport?.removeEventListener('resize', onResize);
-      window.removeEventListener('orientationchange', onOrient);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
-      document.removeEventListener('visibilitychange', onVis);
-      window.removeEventListener('mouseup', onMouseUp);
-      engine.stop();
-      engineRef.current = null;
-    };
-  }, [screen]);
+  const handleHostIncomingMessage = useCallback(
+    (peerId: string, msg: NetMessage) => {
+      const slots = cloneRoster(rosterRef.current);
 
-  // Multi-touch controller bindings (tracks all simultaneous fingers accurately)
-  useEffect(() => {
-    if (screen !== 'game') return;
-    const tcEl = touchControlsRef.current;
-    if (!tcEl) return;
+      if (msg.type === 'hello') {
+        let existingIdx = slots.findIndex((s) => s.peerId === peerId);
+        if (existingIdx === -1) {
+          existingIdx = slots.findIndex((s) => !s.isHuman);
+        }
+        if (existingIdx === -1) {
+          peerRef.current?.sendReliableToPeer(peerId, { type: 'roomFull' });
+          peerRef.current?.kickPeer(peerId, 260);
+          return;
+        }
+        const safeName = (msg.name || 'لاعب').trim().slice(0, 14) || 'لاعب';
+        const safeBoot =
+          typeof msg.boot === 'number' && msg.boot >= 0 && msg.boot < BOOT_STYLES.length ? msg.boot : 0;
+        slots[existingIdx] = {
+          ...slots[existingIdx],
+          isHuman: true,
+          peerId,
+          name: safeName,
+          boot: safeBoot,
+          ready: false,
+          cards: [],
+        };
+        rosterRef.current = slots;
+        setRoster(slots);
 
-    const evaluateTouches = (touchList: TouchList) => {
-      const engine = engineRef.current;
-      if (!engine) return;
-      const items = [
-        { key: 'left' as const, el: btnLeftRef.current },
-        { key: 'right' as const, el: btnRightRef.current },
-        { key: 'jump' as const, el: btnJumpRef.current },
-        { key: 'shootHold' as const, el: btnShootRef.current },
-      ].filter((x): x is { key: keyof InputState; el: HTMLButtonElement } => Boolean(x.el));
+        const settings = sharedSettingsFromConfig(configRef.current);
+        peerRef.current?.broadcastReliable({ type: 'roster', slots, settings });
+        peerRef.current?.sendReliableToPeer(peerId, {
+          type: 'roster',
+          slots,
+          settings,
+          assignedSlot: existingIdx,
+        });
+        const humanCount = slots.filter((s) => s.isHuman).length;
+        setNetStatus({
+          text: `متصل الآن: ${humanCount}/4 لاعبين — يمكنك التبديل أو بدء المباراة!`,
+          state: 'paired',
+        });
+        SFX.play('point');
+        return;
+      }
 
-      const rects = items.map((b) => ({ key: b.key, rect: b.el.getBoundingClientRect() }));
-      const next: InputState = { left: false, right: false, jump: false, shootHold: false };
+      if (msg.type === 'requestMove' && screenRef.current === 'lobby') {
+        const fromIdx = slots.findIndex((s) => s.peerId === peerId);
+        const toIdx = msg.targetSlot;
+        if (
+          fromIdx !== -1 &&
+          toIdx >= 0 &&
+          toIdx < 4 &&
+          fromIdx !== toIdx &&
+          !slots[toIdx].isHuman
+        ) {
+          const from = slots[fromIdx];
+          const to = slots[toIdx];
+          slots[toIdx] = { ...from, slot: toIdx, team: to.team };
+          slots[fromIdx] = {
+            ...to,
+            slot: fromIdx,
+            team: from.team,
+            isHuman: false,
+            peerId: null,
+            name: getDefaultBotName(fromIdx),
+            ready: true,
+            cards: [],
+          };
+          rosterRef.current = slots;
+          setRoster(slots);
+          const settings = sharedSettingsFromConfig(configRef.current);
+          peerRef.current?.broadcastReliable({ type: 'roster', slots, settings });
+          peerRef.current?.sendReliableToPeer(peerId, {
+            type: 'roster',
+            slots,
+            settings,
+            assignedSlot: toIdx,
+          });
+          SFX.play('click');
+        }
+        return;
+      }
 
-      for (let i = 0; i < touchList.length; i++) {
-        const t = touchList[i];
-        let matched: keyof InputState | null = null;
-        let bestDist = Infinity;
-        for (const item of rects) {
-          const r = item.rect;
-          const pad = 16;
-          if (t.clientX >= r.left - pad && t.clientX <= r.right + pad && t.clientY >= r.top - pad && t.clientY <= r.bottom + pad) {
-            const d = Math.hypot(t.clientX - (r.left + r.right) / 2, t.clientY - (r.top + r.bottom) / 2);
-            if (d < bestDist) {
-              bestDist = d;
-              matched = item.key;
+      if (msg.type === 'cards') {
+        const idx = slots.findIndex((s) => s.peerId === peerId);
+        if (idx !== -1 && Array.isArray(msg.cards)) {
+          slots[idx] = {
+            ...slots[idx],
+            cards: msg.cards.slice(0, SPINS_PER_PLAYER),
+            ready: true,
+          };
+          rosterRef.current = slots;
+          setRoster(slots);
+          checkAllHumansReady(slots);
+        }
+        return;
+      }
+
+      if (msg.type === 'input') {
+        const idx = slots.findIndex((s) => s.peerId === peerId);
+        if (idx !== -1) {
+          engineRef.current?.setRemoteInput(idx, msg.input);
+        }
+        return;
+      }
+
+      if (msg.type === 'useCard') {
+        const idx = slots.findIndex((s) => s.peerId === peerId);
+        if (idx !== -1) {
+          engineRef.current?.applyRemoteCardUse(idx, msg.slotIdx);
+        }
+      }
+    },
+    [checkAllHumansReady, sharedSettingsFromConfig]
+  );
+
+  const handleGuestIncomingMessage = useCallback(
+    (msg: NetMessage) => {
+      if (msg.type === 'roomFull') {
+        setNetStatus({ text: 'الغرفة ممتلئة بالفعل (4 لاعبين كحد أقصى).', state: 'error' });
+        SFX.play('bounceNet');
+        return;
+      }
+
+      if (msg.type === 'roster') {
+        rosterRef.current = msg.slots;
+        setRoster(msg.slots);
+        applySharedSettings(msg.settings);
+        if (typeof msg.assignedSlot === 'number') {
+          mySlotRef.current = msg.assignedSlot;
+          setMySlot(msg.assignedSlot);
+        } else {
+          const myPid = peerRef.current?.getMyPeerId();
+          if (myPid) {
+            const idx = msg.slots.findIndex((s) => s.peerId === myPid);
+            if (idx !== -1) {
+              mySlotRef.current = idx;
+              setMySlot(idx);
             }
           }
         }
-        if (matched) next[matched] = true;
+        return;
       }
 
-      engine.touchInput = next;
-      engine.syncCombinedInput();
-    };
+      if (msg.type === 'startWheel') {
+        rosterRef.current = msg.slots;
+        applySharedSettings(msg.settings);
+        const myPid = peerRef.current?.getMyPeerId();
+        const foundIdx = myPid ? msg.slots.findIndex((s) => s.peerId === myPid) : mySlotRef.current;
+        if (foundIdx !== -1) {
+          mySlotRef.current = foundIdx;
+          setMySlot(foundIdx);
+        }
+        const totalHumans = msg.slots.filter((s) => s.isHuman).length;
+        openWheelScreen(msg.slots, `أدر العجلة مرتين لاختيار قوتيك (0 / ${totalHumans})`);
+        return;
+      }
 
-    const handler = (e: TouchEvent) => {
-      e.preventDefault();
-      SFX.unlock();
-      evaluateTouches(e.touches);
-    };
+      if (msg.type === 'wheelProgress') {
+        setWheelStatus(
+          msg.readyCount < msg.totalHumans
+            ? `جاهز: ${msg.readyCount} / ${msg.totalHumans} لاعبين... بانتظار البقية`
+            : 'الجميع جاهز! تنطلق المباراة الآن...'
+        );
+        return;
+      }
 
-    tcEl.addEventListener('touchstart', handler, { passive: false });
-    tcEl.addEventListener('touchmove', handler, { passive: false });
-    tcEl.addEventListener('touchend', handler, { passive: false });
-    tcEl.addEventListener('touchcancel', handler, { passive: false });
+      if (msg.type === 'beginMatch') {
+        const mergedCfg: GameConfig = { ...configRef.current, ...msg.settings };
+        configRef.current = mergedCfg;
+        setConfig(mergedCfg);
+        rosterRef.current = msg.slots;
+        setRoster(msg.slots);
+        launchMatch(msg.slots, 'guest', mySlotRef.current, mergedCfg);
+        return;
+      }
 
-    return () => {
-      tcEl.removeEventListener('touchstart', handler);
-      tcEl.removeEventListener('touchmove', handler);
-      tcEl.removeEventListener('touchend', handler);
-      tcEl.removeEventListener('touchcancel', handler);
-    };
-  }, [screen]);
+      if (msg.type === 'rematch') {
+        const totalHumans = msg.slots.filter((s) => s.isHuman).length;
+        openWheelScreen(msg.slots, `مباراة جديدة! أدر العجلة مرتين (0 / ${totalHumans})`);
+        return;
+      }
 
-  const enterWheelPhase = useCallback(() => {
-    clearTransitionTimer();
-    wheelStartingRef.current = false;
-    myCardsRef.current = [];
-    setWheelStatus('');
-    setWheelKey((k) => k + 1);
-    setScreen('wheel');
-  }, [clearTransitionTimer]);
+      if (msg.type === 'state') {
+        engineRef.current?.applyWorldSnapshot(msg.state);
+        return;
+      }
 
-  const checkBothWheelReady = useCallback(() => {
-    if (wheelStartingRef.current) return;
-    if (myCardsRef.current.length === 3 && remoteInfoRef.current.cards && remoteInfoRef.current.cards.length === 3) {
-      wheelStartingRef.current = true;
-      setWheelStatus('الكل جاهز! تبدأ المباراة...');
-      clearTransitionTimer();
-      transitionTimerRef.current = window.setTimeout(() => {
-        startMatchNow();
-      }, 450);
-    }
-  }, [clearTransitionTimer, startMatchNow]);
+      if (msg.type === 'sfx') {
+        SFX.play(msg.sfxName, msg.arg);
+      }
+    },
+    [applySharedSettings, launchMatch, openWheelScreen]
+  );
 
-  const returnToMainMenu = useCallback(() => {
-    SFX.unlock();
-    SFX.play('click');
-    clearTransitionTimer();
-    wheelStartingRef.current = false;
-    if (engineRef.current) {
-      engineRef.current.stop();
-      engineRef.current = null;
-    }
+  const ensurePeerManager = useCallback(() => {
+    if (peerRef.current) return peerRef.current;
+    const pm = new PeerManager2v2({
+      onStatus: (text, state) => setNetStatus({ text, state }),
+      onGuestConnected: () => {
+        modeRef.current = 'guest';
+        setMode('guest');
+        const cfg = configRef.current;
+        pm.sendReliableToHost({
+          type: 'hello',
+          name: cfg.name.trim() || 'لاعب',
+          boot: cfg.boot,
+        });
+      },
+      onPeerMessage: (_peerId, msg) => {
+        if (modeRef.current === 'host') {
+          handleHostIncomingMessage(_peerId, msg);
+        } else {
+          handleGuestIncomingMessage(msg);
+        }
+      },
+      onPeerDisconnected: (peerId) => {
+        if (modeRef.current !== 'host') return;
+        const slots = cloneRoster(rosterRef.current);
+        const idx = slots.findIndex((s) => s.peerId === peerId);
+        if (idx === -1) return;
+
+        const botName = getDefaultBotName(idx);
+        slots[idx] = {
+          ...slots[idx],
+          isHuman: false,
+          peerId: null,
+          name: botName,
+          ready: true,
+        };
+        rosterRef.current = slots;
+        setRoster(slots);
+
+        if (screenRef.current === 'game') {
+          engineRef.current?.replacePlayerWithBot(idx, botName);
+          setNetStatus({ text: `انقطع لاعب — تم تعويضه بـ (${botName}) آلياً.`, state: 'waiting' });
+        } else if (screenRef.current === 'wheel') {
+          checkAllHumansReady(slots);
+        } else {
+          const settings = sharedSettingsFromConfig(configRef.current);
+          peerRef.current?.broadcastReliable({ type: 'roster', slots, settings });
+          const humanCount = slots.filter((s) => s.isHuman).length;
+          setNetStatus({
+            text: `غادر لاعب وتم استبداله بكمبيوتر (${humanCount}/4 متصل).`,
+            state: humanCount > 1 ? 'paired' : 'waiting',
+          });
+        }
+      },
+      onHostDisconnected: () => {
+        if (screenRef.current === 'game' || screenRef.current === 'wheel' || screenRef.current === 'lobby') {
+          engineRef.current?.stop();
+          setNetStatus({ text: 'انقطع الاتصال بالمضيف.', state: 'error' });
+          setScreen('lobby');
+          setMode('host');
+          modeRef.current = 'host';
+          setMySlot(0);
+          mySlotRef.current = 0;
+          const fresh = createDefaultRoster(configRef.current);
+          setRoster(fresh);
+          rosterRef.current = fresh;
+          const newCode = pm.startHost();
+          setRoomCode(newCode);
+        }
+      },
+      onPingUpdate: (ms) => setRttMs(ms),
+    });
+    peerRef.current = pm;
+    return pm;
+  }, [checkAllHumansReady, handleGuestIncomingMessage, handleHostIncomingMessage, sharedSettingsFromConfig]);
+
+  const destroyPeer = useCallback(() => {
     if (peerRef.current) {
       peerRef.current.destroy();
       peerRef.current = null;
     }
-    modeRef.current = 'single';
     setRttMs(null);
+  }, []);
+
+  const goToMenu = useCallback(() => {
+    engineRef.current?.stop();
+    destroyPeer();
+    setSwapSlot(null);
     setScreen('menu');
-  }, [clearTransitionTimer]);
+  }, [destroyPeer]);
 
-  // Ensure PeerManager is cleaned up on unmount
-  useEffect(() => {
-    return () => {
-      clearTransitionTimer();
-      peerRef.current?.destroy();
-    };
-  }, [clearTransitionTimer]);
-
-  const ensurePeerManager = useCallback(() => {
-    if (peerRef.current) peerRef.current.destroy();
-    const pm = new PeerManager({
-      onStatus: (text, state) => {
-        setLobbyStatus(text);
-        setLobbyState(state);
-      },
-      onPingUpdate: (ms) => {
-        setRttMs(ms);
-      },
-      onPaired: (role) => {
-        modeRef.current = role;
-        SFX.play('power');
-        const cfg = configRef.current;
-        remoteInfoRef.current = { name: 'المنافس', boot: (cfg.boot + 1) % 3, cards: null };
-        pm.sendReliable({
-          type: 'hello',
-          name: cfg.name.trim() || 'البطل',
-          boot: cfg.boot,
-          court: cfg.court,
-          ball: cfg.ball,
-          net: cfg.net,
-          speed: cfg.speed,
-        });
-        clearTransitionTimer();
-        transitionTimerRef.current = window.setTimeout(() => {
-          enterWheelPhase();
-        }, 420);
-      },
-      onMessage: (msg: NetMessage) => {
-        if (msg.type === 'hello') {
-          remoteInfoRef.current.name = msg.name || 'المنافس';
-          remoteInfoRef.current.boot = msg.boot ?? 1;
-          if (modeRef.current === 'guest') {
-            updateConfig({
-              court: msg.court ?? 0,
-              ball: msg.ball ?? 0,
-              net: msg.net ?? 0,
-              speed: msg.speed || 'normal',
-            });
-          }
-        } else if (msg.type === 'cards') {
-          remoteInfoRef.current.cards = msg.cards;
-          checkBothWheelReady();
-        } else if (msg.type === 'input' && modeRef.current === 'host') {
-          engineRef.current?.setRemoteInput(msg.input);
-        } else if (msg.type === 'useCard' && modeRef.current === 'host') {
-          engineRef.current?.applyRemoteCardUse(1, msg.slotIdx);
-        } else if (msg.type === 'state' && modeRef.current === 'guest') {
-          if (screenRef.current === 'game') {
-            engineRef.current?.applyWorldSnapshot(msg.state);
-          }
-        } else if (msg.type === 'sfx' && modeRef.current === 'guest') {
-          if (screenRef.current === 'game') {
-            SFX.play(msg.sfxName, msg.arg);
-          }
-        } else if (msg.type === 'rematch') {
-          remoteInfoRef.current.cards = null;
-          enterWheelPhase();
-        }
-      },
-      onDisconnect: () => {
-        if (screenRef.current === 'game' || screenRef.current === 'wheel') {
-          returnToMainMenu();
-        } else if (screenRef.current === 'lobby') {
-          setLobbyStatus('انقطع الاتصال مع الخصم. يمكنك المحاولة مرة أخرى.');
-          setLobbyState('error');
-          setRttMs(null);
-        }
-      },
-    });
-    peerRef.current = pm;
-    return pm;
-  }, [checkBothWheelReady, clearTransitionTimer, enterWheelPhase, returnToMainMenu, updateConfig]);
-
-  const handleOpenOnline = useCallback(() => {
+  const startSinglePlayer = () => {
     SFX.unlock();
     SFX.play('click');
+    destroyPeer();
+    const cfg = configRef.current;
+    const base = createDefaultRoster(cfg);
+    setMode('single');
+    modeRef.current = 'single';
+    setMySlot(0);
+    mySlotRef.current = 0;
+    setRoster(base);
+    rosterRef.current = base;
+    setSwapSlot(null);
+    setScreen('lobby');
+  };
+
+  const startOnlineHost = () => {
+    SFX.unlock();
+    SFX.play('click');
+    const cfg = configRef.current;
+    const base = createDefaultRoster(cfg);
+    setMode('host');
+    modeRef.current = 'host';
+    setMySlot(0);
+    mySlotRef.current = 0;
+    setRoster(base);
+    rosterRef.current = base;
+    setSwapSlot(null);
     setScreen('lobby');
     const pm = ensurePeerManager();
-    setRoomCode(pm.startHost());
-  }, [ensurePeerManager]);
+    const code = pm.startHost();
+    setRoomCode(code);
+  };
 
-  const handleSinglePlayer = useCallback(() => {
+  const handleJoinRoom = () => {
     SFX.unlock();
     SFX.play('click');
-    modeRef.current = 'single';
-    remoteInfoRef.current = {
-      name: 'الكمبيوتر',
-      boot: (configRef.current.boot + 1) % 3,
-      cards: shuffleCardIds(3),
-    };
-    enterWheelPhase();
-  }, [enterWheelPhase]);
+    const raw = joinInput.trim();
+    if (!raw) {
+      setNetStatus({ text: 'يرجى إدخال كود الغرفة أولاً.', state: 'error' });
+      return;
+    }
+    setMode('guest');
+    modeRef.current = 'guest';
+    setSwapSlot(null);
+    const pm = ensurePeerManager();
+    pm.joinRoom(raw);
+  };
 
-  const handleWheelComplete = useCallback(
-    (cards: PowerCardId[]) => {
-      myCardsRef.current = cards.slice(0, 3);
-      if (modeRef.current === 'single') {
-        setWheelStatus('استعد! تبدأ المباراة...');
-        clearTransitionTimer();
-        transitionTimerRef.current = window.setTimeout(() => {
-          startMatchNow();
-        }, 420);
-      } else {
-        peerRef.current?.sendReliable({ type: 'cards', cards: cards.slice(0, 3) });
-        if (!remoteInfoRef.current.cards) {
-          setWheelStatus('بانتظار إكمال الخصم للعجلة...');
-        }
-        checkBothWheelReady();
+  const handleCopyCode = async () => {
+    SFX.unlock();
+    SFX.play('click');
+    const ok = await copyTextFallback(roomCode);
+    setCopyLabel(ok ? '✓ تم النسخ' : 'حدد الكود');
+    window.setTimeout(() => setCopyLabel('📋 نسخ'), 1400);
+  };
+
+  const handleSlotAction = (slotIdx: number) => {
+    SFX.unlock();
+    SFX.play('click');
+    const slots = cloneRoster(rosterRef.current);
+
+    if (modeRef.current === 'guest') {
+      if (!slots[slotIdx].isHuman) {
+        peerRef.current?.sendReliableToHost({ type: 'requestMove', targetSlot: slotIdx });
       }
+      return;
+    }
+
+    if (swapSlot === null) {
+      setSwapSlot(slotIdx);
+      return;
+    }
+    if (swapSlot === slotIdx) {
+      setSwapSlot(null);
+      return;
+    }
+
+    const a = slots[swapSlot];
+    const b = slots[slotIdx];
+    slots[swapSlot] = { ...b, slot: swapSlot, team: a.team };
+    slots[slotIdx] = { ...a, slot: slotIdx, team: b.team };
+    setSwapSlot(null);
+
+    const newMyIdx = slots.findIndex((s) => s.peerId === 'HOST');
+    if (newMyIdx !== -1) {
+      setMySlot(newMyIdx);
+      mySlotRef.current = newMyIdx;
+    }
+
+    rosterRef.current = slots;
+    setRoster(slots);
+
+    if (modeRef.current === 'host') {
+      const settings = sharedSettingsFromConfig(configRef.current);
+      peerRef.current?.broadcastReliable({ type: 'roster', slots, settings });
+    }
+  };
+
+  const handleCycleBotBoot = (slotIdx: number) => {
+    SFX.unlock();
+    SFX.play('click');
+    if (modeRef.current === 'guest') return;
+    const slots = cloneRoster(rosterRef.current);
+    if (slots[slotIdx].isHuman) return;
+    slots[slotIdx] = {
+      ...slots[slotIdx],
+      boot: (slots[slotIdx].boot + 1) % BOOT_STYLES.length,
+    };
+    rosterRef.current = slots;
+    setRoster(slots);
+    if (modeRef.current === 'host') {
+      peerRef.current?.broadcastReliable({
+        type: 'roster',
+        slots,
+        settings: sharedSettingsFromConfig(configRef.current),
+      });
+    }
+  };
+
+  const handleStartFromLobby = () => {
+    SFX.unlock();
+    SFX.play('click');
+    const slots = cloneRoster(rosterRef.current).map((s) => ({
+      ...s,
+      ready: !s.isHuman,
+      cards: [],
+    }));
+    if (modeRef.current === 'single') {
+      openWheelScreen(slots, 'أدر العجلة مرتين لاختيار قوتيك قبل الانطلاق');
+      return;
+    }
+    if (modeRef.current === 'host') {
+      const totalHumans = slots.filter((s) => s.isHuman).length;
+      const settings = sharedSettingsFromConfig(configRef.current);
+      peerRef.current?.resetSequenceGuards();
+      peerRef.current?.broadcastReliable({ type: 'startWheel', slots, settings });
+      openWheelScreen(slots, `بانتظار الجميع: 0 / ${totalHumans} لاعبين...`);
+    }
+  };
+
+  const handleCardsComplete = useCallback(
+    (cards: PowerCardId[]) => {
+      const currentMode = modeRef.current;
+      if (currentMode === 'single') {
+        const finalized = cloneRoster(rosterRef.current).map((s, idx) =>
+          idx === mySlotRef.current
+            ? { ...s, ready: true, cards: cards.slice(0, SPINS_PER_PLAYER) }
+            : { ...s, ready: true, cards: shuffleCardIds(SPINS_PER_PLAYER) }
+        );
+        rosterRef.current = finalized;
+        setRoster(finalized);
+        setWheelStatus('رائع! تنطلق المباراة الآن...');
+        window.setTimeout(() => {
+          if (screenRef.current === 'wheel' && modeRef.current === 'single') {
+            launchMatch(finalized, 'single', mySlotRef.current, configRef.current);
+          }
+        }, 550);
+        return;
+      }
+
+      if (currentMode === 'host') {
+        const slots = cloneRoster(rosterRef.current);
+        const idx = mySlotRef.current;
+        if (slots[idx]) {
+          slots[idx] = { ...slots[idx], ready: true, cards: cards.slice(0, SPINS_PER_PLAYER) };
+        }
+        rosterRef.current = slots;
+        setRoster(slots);
+        checkAllHumansReady(slots);
+        return;
+      }
+
+      setWheelStatus('تم إرسال قوتيك! بانتظار بقية اللاعبين...');
+      peerRef.current?.sendReliableToHost({
+        type: 'cards',
+        cards: cards.slice(0, SPINS_PER_PLAYER),
+      });
     },
-    [checkBothWheelReady, clearTransitionTimer, startMatchNow]
+    [checkAllHumansReady, launchMatch]
   );
 
-  const handlePlayAgain = useCallback(() => {
+  const handlePlayAgain = () => {
     SFX.unlock();
     SFX.play('click');
-    if (modeRef.current === 'single') {
-      remoteInfoRef.current.cards = shuffleCardIds(3);
-    } else {
-      remoteInfoRef.current.cards = null;
-      peerRef.current?.sendReliable({ type: 'rematch' });
+    const slots = cloneRoster(rosterRef.current).map((s) => ({
+      ...s,
+      ready: !s.isHuman,
+      cards: [],
+    }));
+    if (modeRef.current === 'host') {
+      peerRef.current?.resetSequenceGuards();
+      peerRef.current?.broadcastReliable({ type: 'rematch', slots });
+      const totalHumans = slots.filter((s) => s.isHuman).length;
+      openWheelScreen(slots, `مباراة جديدة! جاهز: 0 / ${totalHumans}`);
+    } else if (modeRef.current === 'single') {
+      openWheelScreen(slots, 'مباراة جديدة! أدر العجلة مرتين لاختيار قوتيك');
     }
-    enterWheelPhase();
-  }, [enterWheelPhase]);
+  };
 
-  const bindMouseButton = (key: keyof InputState) => ({
-    onMouseDown: (e: React.MouseEvent) => {
-      if (e.button !== 0 || !engineRef.current) return;
+  const toggleCameraMode = () => {
+    SFX.unlock();
+    SFX.play('click');
+    setCameraMode((prev) => {
+      const next: CameraMode = prev === 'smart' ? 'full' : 'smart';
+      cameraModeRef.current = next;
+      engineRef.current?.setCameraMode(next);
+      return next;
+    });
+  };
+
+  const toggleMute = () => {
+    SFX.unlock();
+    const isNowMuted = SFX.toggleMute();
+    setMuted(isNowMuted);
+    if (!isNowMuted) SFX.play('click');
+  };
+
+  const toggleMusic = () => {
+    SFX.unlock();
+    const isMusicMuted = SFX.toggleMusic();
+    setMusicEnabled(!isMusicMuted);
+    SFX.play('click');
+  };
+
+  useEffect(() => {
+    const onResize = () => engineRef.current?.handleResize();
+    const onVisibility = () => {
+      SFX.setPageHidden(document.hidden);
+      engineRef.current?.handleVisibilityChange();
+    };
+    const onBlur = () => engineRef.current?.clearAllInputs();
+    const onKeyDown = (e: KeyboardEvent) => engineRef.current?.handleKeyDown(e);
+    const onKeyUp = (e: KeyboardEvent) => engineRef.current?.handleKeyUp(e);
+
+    window.addEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('keydown', onKeyDown, { passive: false });
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      engineRef.current?.stop();
+      destroyPeer();
+    };
+  }, [destroyPeer]);
+
+  const syncTouchFromMap = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const next: InputState = { left: false, right: false, jump: false, shootHold: false };
+    activeTouchesRef.current.forEach((act) => {
+      next[act] = true;
+    });
+    engine.touchInput = next;
+    engine.syncCombinedInput();
+  }, []);
+
+  const resolveControlActionAt = (clientX: number, clientY: number): keyof InputState | null => {
+    const el = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+    const btn = el?.closest('[data-ctrl]') as HTMLElement | null;
+    if (!btn) return null;
+    const act = btn.dataset.ctrl as keyof InputState | undefined;
+    return act || null;
+  };
+
+  useEffect(() => {
+    const area = controlsRef.current;
+    if (!area) return;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (screenRef.current !== 'game') return;
       SFX.unlock();
-      engineRef.current.mouseInput[key] = true;
-      engineRef.current.syncCombinedInput();
-    },
-  });
+      let handled = false;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        const act = resolveControlActionAt(t.clientX, t.clientY);
+        if (act) {
+          handled = true;
+          activeTouchesRef.current.set(t.identifier, act);
+        }
+      }
+      if (handled) {
+        e.preventDefault();
+        syncTouchFromMap();
+      }
+    };
 
-  const myCards = hud ? (hud.myIdx === 0 ? hud.p1Cards : hud.p2Cards) : [];
-  const oppCardsLeft = hud && hud.myIdx !== 0 ? hud.p1Cards : [];
-  const oppCardsRight = hud && hud.myIdx !== 1 ? hud.p2Cards : [];
+    const handleTouchMove = (e: TouchEvent) => {
+      if (screenRef.current !== 'game') return;
+      if (!activeTouchesRef.current.size) return;
+      let changed = false;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (!activeTouchesRef.current.has(t.identifier)) continue;
+        const act = resolveControlActionAt(t.clientX, t.clientY);
+        if (act) {
+          if (activeTouchesRef.current.get(t.identifier) !== act) {
+            activeTouchesRef.current.set(t.identifier, act);
+            changed = true;
+          }
+        } else {
+          activeTouchesRef.current.delete(t.identifier);
+          changed = true;
+        }
+      }
+      e.preventDefault();
+      if (changed) syncTouchFromMap();
+    };
 
-  const chargePct = Math.round(charge * 100);
-  const chargeLabel = charge >= 0.64 ? 'قوة 3 🔥' : charge >= 0.24 ? 'قوة 2 ⚡' : charge > 0.02 ? 'قوة 1' : 'شووت';
+    const handleTouchEnd = (e: TouchEvent) => {
+      let changed = false;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const id = e.changedTouches[i].identifier;
+        if (activeTouchesRef.current.has(id)) {
+          activeTouchesRef.current.delete(id);
+          changed = true;
+        }
+      }
+      if (changed) syncTouchFromMap();
+    };
+
+    area.addEventListener('touchstart', handleTouchStart, { passive: false });
+    area.addEventListener('touchmove', handleTouchMove, { passive: false });
+    area.addEventListener('touchend', handleTouchEnd, { passive: false });
+    area.addEventListener('touchcancel', handleTouchEnd, { passive: false });
+    return () => {
+      area.removeEventListener('touchstart', handleTouchStart);
+      area.removeEventListener('touchmove', handleTouchMove);
+      area.removeEventListener('touchend', handleTouchEnd);
+      area.removeEventListener('touchcancel', handleTouchEnd);
+    };
+  }, [screen, syncTouchFromMap]);
+
+  useEffect(() => {
+    const clearMouse = () => {
+      if (mouseDownRef.current && engineRef.current) {
+        engineRef.current.mouseInput[mouseDownRef.current] = false;
+        mouseDownRef.current = null;
+        engineRef.current.syncCombinedInput();
+      }
+    };
+    window.addEventListener('mouseup', clearMouse);
+    return () => window.removeEventListener('mouseup', clearMouse);
+  }, []);
+
+  const handleMouseControlDown = (act: keyof InputState) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    SFX.unlock();
+    mouseDownRef.current = act;
+    engine.mouseInput[act] = true;
+    engine.syncCombinedInput();
+  };
+
+  const humanCount = roster.filter((s) => s.isHuman).length;
+  const botCount = 4 - humanCount;
+  const isOvertime = hud.targetScore > 8;
+
+  const renderSlotCard = (slot: RosterSlot) => {
+    const isMe =
+      mode === 'single'
+        ? slot.slot === mySlot
+        : mode === 'host'
+          ? slot.peerId === 'HOST'
+          : slot.slot === mySlot;
+    const isSwapSelected = swapSlot === slot.slot;
+    const bootStyle = BOOT_STYLES[slot.boot] || BOOT_STYLES[0];
+    const teamRing = slot.team === 0 ? 'border-cyan-400/35' : 'border-amber-400/35';
+
+    return (
+      <div
+        key={slot.slot}
+        className={`flex flex-col gap-2 rounded-2xl border p-3 transition ${
+          isSwapSelected
+            ? 'border-amber-400 bg-amber-400/15 shadow-lg shadow-amber-500/15'
+            : isMe
+              ? 'border-emerald-400/65 bg-emerald-500/12'
+              : `${teamRing} bg-black/35`
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className="h-5 w-5 shrink-0 rounded-full border border-white/50 shadow"
+              style={{ background: bootStyle.swatch }}
+            />
+            <div className="min-w-0">
+              <div className="truncate text-sm font-extrabold text-white">
+                {slot.name} {isMe ? <span className="text-emerald-300">(أنت)</span> : null}
+              </div>
+              <div className="text-[11px] font-bold text-slate-400">
+                {SLOT_ROLES[slot.slot]} • {slot.isHuman ? '👤 لاعب' : '🤖 كمبيوتر'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {mode !== 'guest' && !slot.isHuman && (
+              <button
+                type="button"
+                onClick={() => handleCycleBotBoot(slot.slot)}
+                title="تغيير حذاء الكمبيوتر"
+                className="rounded-xl border border-white/15 bg-white/10 px-2 py-1 text-xs font-bold text-white transition hover:bg-white/20 cursor-pointer"
+              >
+                👟
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleSlotAction(slot.slot)}
+              disabled={mode === 'guest' && slot.isHuman}
+              className={`rounded-xl border px-2.5 py-1 text-[11px] font-extrabold transition cursor-pointer disabled:cursor-default disabled:opacity-40 ${
+                isSwapSelected
+                  ? 'border-amber-300 bg-amber-400 text-slate-950'
+                  : mode === 'guest' && !slot.isHuman
+                    ? 'border-cyan-400/45 bg-cyan-400/15 text-cyan-200 hover:bg-cyan-400/25'
+                    : 'border-white/15 bg-white/10 text-slate-100 hover:bg-white/20'
+              }`}
+            >
+              {mode === 'guest'
+                ? slot.isHuman
+                  ? 'محجوز'
+                  : 'انضم هنا'
+                : isSwapSelected
+                  ? 'إلغاء'
+                  : swapSlot !== null
+                    ? 'بدّل هنا'
+                    : 'تبديل'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
-    <div className="relative h-full w-full overflow-hidden">
-      {/* Live Animated Silhouette Rally Background for Menu / Lobby / Wheel */}
+    <div dir="rtl" className="relative h-full w-full overflow-hidden bg-[#050a18] text-slate-50">
+      {/* Live autonomous 2v2 silhouette stadium behind Menu / Lobby / Wheel */}
       {screen !== 'game' && (
         <SilhouetteBackground courtIdx={config.court} ballIdx={config.ball} dimmed={screen !== 'menu'} />
       )}
 
-      {/* Top Bar (outside gameplay) */}
+      {/* Top utility bar (non-game screens) — zero download buttons */}
       {screen !== 'game' && (
-        <header
-          className="fixed left-0 right-0 top-0 z-40 flex items-center justify-between gap-2 px-3 py-2.5 pointer-events-none"
-          style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}
-        >
+        <header className="fixed top-2.5 right-3 left-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
           <div className="flex items-center gap-2 pointer-events-auto">
             {screen !== 'menu' && (
               <button
                 type="button"
-                onClick={returnToMainMenu}
-                className="rounded-xl border border-white/15 bg-slate-950/75 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-md transition hover:bg-slate-800/85 active:scale-95 whitespace-nowrap cursor-pointer"
+                onClick={() => {
+                  SFX.unlock();
+                  SFX.play('click');
+                  goToMenu();
+                }}
+                className="rounded-xl border border-white/15 bg-[#090f22]/85 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/15 cursor-pointer"
               >
                 🏠 القائمة
               </button>
@@ -475,628 +1024,643 @@ export default function App() {
               onClick={() => {
                 SFX.unlock();
                 SFX.play('click');
-                setInstOpen(true);
+                setShowInstructions(true);
               }}
-              className="rounded-xl border border-white/15 bg-slate-950/75 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-md transition hover:bg-slate-800/85 active:scale-95 whitespace-nowrap cursor-pointer"
+              className="rounded-xl border border-white/15 bg-[#090f22]/85 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/15 cursor-pointer"
             >
               📖 التعليمات
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 pointer-events-auto">
+          <div className="flex items-center gap-2 pointer-events-auto">
             <button
               type="button"
               onClick={toggleMusic}
-              title="الموسيقى الخلفية"
-              className={`rounded-xl border px-3 py-1.5 text-xs font-extrabold backdrop-blur-md transition active:scale-95 whitespace-nowrap cursor-pointer ${
-                musicMuted || muted
-                  ? 'border-white/15 bg-slate-950/65 text-slate-400'
-                  : 'border-amber-400/35 bg-amber-950/55 text-amber-200 hover:bg-amber-900/65'
+              className={`rounded-xl border px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                musicEnabled
+                  ? 'border-cyan-400/45 bg-cyan-500/18 text-cyan-200 hover:bg-cyan-500/28'
+                  : 'border-white/15 bg-[#090f22]/85 text-slate-300 hover:bg-white/15'
               }`}
             >
-              {musicMuted || muted ? '🔇 موسيقى' : '🎵 موسيقى'}
+              {musicEnabled ? '🎵 موسيقى' : '🎵 صامت'}
             </button>
             <button
               type="button"
               onClick={toggleMute}
-              className="rounded-xl border border-white/15 bg-slate-950/75 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-md transition hover:bg-slate-800/85 active:scale-95 whitespace-nowrap cursor-pointer"
+              className="rounded-xl border border-white/15 bg-[#090f22]/85 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/15 cursor-pointer"
             >
-              {muted ? '🔇 صامت' : '🔊 الصوت'}
+              {muted ? '🔇 مكتوم' : '🔊 الصوت'}
             </button>
           </div>
         </header>
       )}
 
-      {/* MAIN MENU SCREEN */}
+      {/* MENU SCREEN */}
       {screen === 'menu' && (
-        <main className="fixed inset-0 z-10 flex flex-col items-center px-3 pt-16 pb-5 scroll-y-touch">
-          <div className="menu-glass my-auto w-full max-w-[780px] rounded-3xl p-5 sm:p-6">
-            {/* Hero Brand Header with APK Icon */}
-            <div className="mb-4 flex flex-col items-center gap-2 border-b border-white/10 pb-3 text-center">
-              <div className="flex items-center justify-center gap-3">
+        <main className="fixed inset-0 z-10 flex items-center justify-center px-3 py-14 scroll-y-touch">
+          <div className="menu-glass w-full max-w-[780px] rounded-3xl p-5 sm:p-6">
+            <div className="mb-4 flex flex-col items-center gap-2.5 text-center sm:flex-row sm:justify-between sm:text-right">
+              <div className="flex items-center gap-3.5">
                 <img
-                  src="/icon-192.png"
-                  alt="TALL BALL"
-                  className="h-14 w-14 rounded-2xl border border-cyan-400/40 object-cover shadow-lg shadow-cyan-500/25"
+                  src="/icon-2v2-192.png"
+                  alt="TALL BALL 2 VS 2"
+                  className="h-16 w-16 rounded-2xl border-2 border-amber-400/75 shadow-lg shadow-cyan-500/25 object-cover"
                 />
-                <h1
-                  dir="ltr"
-                  className="font-display m-0 text-5xl sm:text-6xl font-extrabold tracking-widest text-white leading-none"
-                  style={{
-                    textShadow: '0 0 22px rgba(0, 229, 255, 0.78), 0 4px 0 #0284c7, 0 8px 24px rgba(0, 0, 0, 0.7)',
-                  }}
-                >
-                  TALL BALL
-                </h1>
-              </div>
-              <p className="m-0 text-xs font-bold text-slate-300/90">
-                بادل · كرة قدم · أونلاين PeerJS · عجلة القوى الخارقة
-              </p>
-            </div>
-
-            {/* Player Name */}
-            <div className="mb-3 flex items-center gap-3 rounded-2xl border border-white/15 bg-black/35 px-4 py-2">
-              <label htmlFor="playerNameInput" className="text-sm font-extrabold text-cyan-300 whitespace-nowrap">
-                اسم اللاعب:
-              </label>
-              <input
-                id="playerNameInput"
-                type="text"
-                maxLength={16}
-                placeholder="اكتب اسمك هنا..."
-                value={config.name}
-                onChange={(e) => updateConfig({ name: e.target.value })}
-                className="min-w-0 flex-1 bg-transparent text-base font-bold text-white placeholder-white/40 outline-none"
-              />
-            </div>
-
-            {/* Customization Grid */}
-            <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <OptionBox title="👟 شكل ولون الحذاء الواقعي">
-                {BOOT_STYLES.map((st, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      SFX.unlock();
-                      SFX.play('click');
-                      updateConfig({ boot: idx });
-                    }}
-                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-2 py-1.5 text-xs font-bold transition cursor-pointer ${
-                      config.boot === idx
-                        ? 'border-cyan-400 bg-cyan-400/20 text-white shadow-sm shadow-cyan-400/30'
-                        : 'border-white/10 bg-black/30 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full border border-white/60"
+                <div>
+                  <div className="flex items-center justify-center gap-2 sm:justify-start">
+                    <h1
+                      className="font-display m-0 text-4xl font-black tracking-wide leading-none sm:text-5xl"
                       style={{
-                        background:
-                          idx === 0
-                            ? 'linear-gradient(135deg,#18181b,#ffffff)'
-                            : idx === 1
-                              ? 'linear-gradient(135deg,#f8fafc,#d4af37)'
-                              : 'linear-gradient(135deg,#b91c1c,#111827)',
+                        background: 'linear-gradient(90deg, #00e5ff, #ffffff 48%, #ffc400)',
+                        WebkitBackgroundClip: 'text',
+                        WebkitTextFillColor: 'transparent',
                       }}
-                    />
-                    <span className="truncate">{st.name}</span>
-                  </button>
-                ))}
-              </OptionBox>
-
-              <OptionBox title="🏟️ بيئة ونوع الملعب">
-                {COURT_STYLES.map((st, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      SFX.unlock();
-                      SFX.play('click');
-                      updateConfig({ court: idx });
-                    }}
-                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-2 py-1.5 text-xs font-bold transition cursor-pointer ${
-                      config.court === idx
-                        ? 'border-cyan-400 bg-cyan-400/20 text-white shadow-sm shadow-cyan-400/30'
-                        : 'border-white/10 bg-black/30 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full border border-white/60"
-                      style={{ background: st.swatch }}
-                    />
-                    <span className="truncate">{st.name}</span>
-                  </button>
-                ))}
-              </OptionBox>
-
-              <OptionBox title="⚽ نوع وشكل الكرة">
-                {BALL_STYLES.map((st, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      SFX.unlock();
-                      SFX.play('click');
-                      updateConfig({ ball: idx });
-                    }}
-                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-2 py-1.5 text-xs font-bold transition cursor-pointer ${
-                      config.ball === idx
-                        ? 'border-cyan-400 bg-cyan-400/20 text-white shadow-sm shadow-cyan-400/30'
-                        : 'border-white/10 bg-black/30 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full border border-white/60"
-                      style={{ background: st.swatch }}
-                    />
-                    <span className="truncate">{st.name}</span>
-                  </button>
-                ))}
-              </OptionBox>
-
-              <OptionBox title="🕸️ شكل وخامة الشبكة">
-                {NET_STYLES.map((st, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      SFX.unlock();
-                      SFX.play('click');
-                      updateConfig({ net: idx });
-                    }}
-                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-2 py-1.5 text-xs font-bold transition cursor-pointer ${
-                      config.net === idx
-                        ? 'border-cyan-400 bg-cyan-400/20 text-white shadow-sm shadow-cyan-400/30'
-                        : 'border-white/10 bg-black/30 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full border border-white/60"
-                      style={{ background: st.swatch }}
-                    />
-                    <span className="truncate">{st.name}</span>
-                  </button>
-                ))}
-              </OptionBox>
+                    >
+                      TALL BALL
+                    </h1>
+                    <span className="rounded-lg bg-gradient-to-l from-amber-400 to-orange-500 px-2.5 py-0.5 text-xs font-black text-slate-950 shadow">
+                      2 VS 2
+                    </span>
+                  </div>
+                  <p className="m-0 mt-1 text-xs font-bold text-slate-300">
+                    بطولة الثنائيات — ملعب مضاعف، 6 أحذية، كروت خارقة وموسيقى متفاعلة
+                  </p>
+                </div>
+              </div>
             </div>
 
-            {/* Speed selector */}
-            <div className="mb-4">
-              <OptionBox title="⚡ وتيرة اللعب وسرعة الكرة">
-                {(
-                  [
-                    { val: 'slow', label: 'بطيء' },
-                    { val: 'normal', label: 'متوسط' },
-                    { val: 'fast', label: 'سريع' },
-                  ] as { val: SpeedLevel; label: string }[]
-                ).map((item) => (
-                  <button
-                    key={item.val}
-                    type="button"
-                    onClick={() => {
-                      SFX.unlock();
-                      SFX.play('click');
-                      updateConfig({ speed: item.val });
-                    }}
-                    className={`flex-1 rounded-xl border px-2 py-1.5 text-xs font-bold transition cursor-pointer ${
-                      config.speed === item.val
-                        ? 'border-cyan-400 bg-cyan-400/20 text-white shadow-sm shadow-cyan-400/30'
-                        : 'border-white/10 bg-black/30 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </OptionBox>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="playerName" className="text-xs font-extrabold text-cyan-300">
+                  اسم اللاعب
+                </label>
+                <input
+                  id="playerName"
+                  type="text"
+                  maxLength={14}
+                  value={config.name}
+                  onChange={(e) => setConfig((prev) => ({ ...prev, name: e.target.value }))}
+                  placeholder="البطل"
+                  className="rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm font-bold text-white outline-none transition focus:border-cyan-400"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-extrabold text-cyan-300">سرعة اللعب</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {SPEED_OPTIONS.map((sp) => (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => {
+                        SFX.unlock();
+                        SFX.play('click');
+                        setConfig((prev) => ({ ...prev, speed: sp.id }));
+                      }}
+                      className={`rounded-xl border py-2.5 text-xs font-extrabold transition cursor-pointer ${
+                        config.speed === sp.id
+                          ? 'border-cyan-400 bg-cyan-400/20 text-white shadow-sm shadow-cyan-400/30'
+                          : 'border-white/12 bg-black/30 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      {sp.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <span className="text-xs font-extrabold text-cyan-300">تصميم الحذاء (6 أشكال مختلفة)</span>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-6">
+                  {BOOT_STYLES.map((b, i) => (
+                    <button
+                      key={b.name}
+                      type="button"
+                      onClick={() => {
+                        SFX.unlock();
+                        SFX.play('click');
+                        setConfig((prev) => ({ ...prev, boot: i }));
+                      }}
+                      className={`flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[11px] font-extrabold transition cursor-pointer ${
+                        config.boot === i
+                          ? 'border-cyan-400 bg-cyan-400/20 text-white'
+                          : 'border-white/12 bg-black/30 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      <span
+                        className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/50"
+                        style={{ background: b.swatch }}
+                      />
+                      <span className="truncate">{b.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-extrabold text-cyan-300">الأرضية</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {COURT_STYLES.map((c, i) => (
+                    <button
+                      key={c.name}
+                      type="button"
+                      onClick={() => {
+                        SFX.unlock();
+                        SFX.play('click');
+                        setConfig((prev) => ({ ...prev, court: i }));
+                      }}
+                      className={`flex items-center justify-center gap-1.5 rounded-xl border px-1.5 py-2 text-[11px] font-extrabold transition cursor-pointer ${
+                        config.court === i
+                          ? 'border-cyan-400 bg-cyan-400/20 text-white'
+                          : 'border-white/12 bg-black/30 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-full border border-white/40"
+                        style={{ background: c.swatch }}
+                      />
+                      <span className="truncate">{c.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-extrabold text-cyan-300">نوع الكرة</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {BALL_STYLES.map((b, i) => (
+                    <button
+                      key={b.name}
+                      type="button"
+                      onClick={() => {
+                        SFX.unlock();
+                        SFX.play('click');
+                        setConfig((prev) => ({ ...prev, ball: i }));
+                      }}
+                      className={`flex items-center justify-center gap-1.5 rounded-xl border px-1.5 py-2 text-[11px] font-extrabold transition cursor-pointer ${
+                        config.ball === i
+                          ? 'border-cyan-400 bg-cyan-400/20 text-white'
+                          : 'border-white/12 bg-black/30 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-full border border-white/40"
+                        style={{ background: b.swatch }}
+                      />
+                      <span className="truncate">{b.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <span className="text-xs font-extrabold text-cyan-300">الشبكة</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {NET_STYLES.map((n, i) => (
+                    <button
+                      key={n.name}
+                      type="button"
+                      onClick={() => {
+                        SFX.unlock();
+                        SFX.play('click');
+                        setConfig((prev) => ({ ...prev, net: i }));
+                      }}
+                      className={`flex items-center justify-center gap-2 rounded-xl border px-2 py-2 text-xs font-extrabold transition cursor-pointer ${
+                        config.net === i
+                          ? 'border-cyan-400 bg-cyan-400/20 text-white'
+                          : 'border-white/12 bg-black/30 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      <span
+                        className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/40"
+                        style={{ background: n.swatch }}
+                      />
+                      <span>{n.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            {/* Mode Buttons */}
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <button
                 type="button"
-                onClick={handleSinglePlayer}
-                className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-cyan-400 to-sky-500 px-5 py-3.5 text-base font-black text-slate-950 shadow-lg shadow-cyan-500/30 transition hover:brightness-105 active:scale-95 cursor-pointer"
+                onClick={startSinglePlayer}
+                className="rounded-2xl bg-gradient-to-l from-cyan-400 to-sky-500 px-5 py-3.5 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/25 transition active:scale-[0.98] cursor-pointer"
               >
-                🤖 فردي ضد الكمبيوتر
+                🤖 فردي (مع رفيق ضد 2 كمبيوتر)
               </button>
               <button
                 type="button"
-                onClick={handleOpenOnline}
-                className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-amber-400 to-orange-500 px-5 py-3.5 text-base font-black text-slate-950 shadow-lg shadow-amber-500/30 transition hover:brightness-105 active:scale-95 cursor-pointer"
+                onClick={startOnlineHost}
+                className="rounded-2xl bg-gradient-to-l from-amber-400 to-orange-500 px-5 py-3.5 text-sm font-black text-slate-950 shadow-lg shadow-amber-500/25 transition active:scale-[0.98] cursor-pointer"
               >
-                🌐 زوجي أونلاين (PeerJS)
+                🌐 أونلاين PeerJS (2 إلى 4 لاعبين)
               </button>
             </div>
           </div>
         </main>
       )}
 
-      {/* ONLINE PEERJS LOBBY */}
+      {/* LOBBY SCREEN (4-slot teams + PeerJS multi-peer star room) */}
       {screen === 'lobby' && (
-        <section className="fixed inset-0 z-10 flex items-center justify-center px-3 pt-14 pb-6 scroll-y-touch">
-          <div className="menu-glass w-full max-w-[480px] rounded-3xl p-6 text-center">
-            <h2 className="m-0 mb-1 text-2xl font-black text-amber-400">🌐 اللعب الزوجي عبر PeerJS</h2>
-            <p className="m-0 mb-3 text-xs font-semibold text-slate-300">
-              اتصال سريع مباشر بدون تجميد (قناة منخفضة الكمون مع تأكيد تلقائي للرسائل المهمة)
-            </p>
-
-            <div
-              dir="ltr"
-              className="my-3 rounded-2xl border-2 border-dashed border-amber-400/45 bg-black/45 py-3 text-3xl font-black tracking-[5px] text-amber-400 tabular-nums"
-            >
-              {roomCode}
-            </div>
-
-            <div className="mb-4 flex items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  SFX.play('click');
-                  navigator.clipboard?.writeText(roomCode);
-                  setLobbyStatus(`تم نسخ الكود: ${roomCode}`);
-                  setLobbyState('waiting');
-                }}
-                className="rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20 cursor-pointer"
-              >
-                📋 نسخ الكود
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  SFX.play('click');
-                  const pm = ensurePeerManager();
-                  setRoomCode(pm.startHost());
-                }}
-                className="rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20 cursor-pointer"
-              >
-                🔄 كود جديد
-              </button>
-            </div>
-
-            <div className="border-t border-white/10 pt-4">
-              <div className="mb-2 text-xs font-bold text-slate-300">أو انضم لغرفة صديقك (اكتب الكود أو آخر 4 أحرف):</div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  dir="ltr"
-                  maxLength={8}
-                  placeholder="TB1234"
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && joinCode.trim()) {
-                      SFX.unlock();
-                      SFX.play('click');
-                      peerRef.current?.joinRoom(joinCode);
-                    }
-                  }}
-                  className="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/45 px-3 py-2.5 text-center text-lg font-black tracking-widest text-white uppercase outline-none focus:border-cyan-400"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    SFX.unlock();
-                    SFX.play('click');
-                    peerRef.current?.joinRoom(joinCode);
-                  }}
-                  className="rounded-xl bg-gradient-to-l from-cyan-400 to-sky-500 px-5 py-2.5 text-sm font-black text-slate-950 transition active:scale-95 cursor-pointer"
-                >
-                  دخول
-                </button>
+        <main className="fixed inset-0 z-10 flex items-center justify-center px-3 py-14 scroll-y-touch">
+          <div className="menu-glass w-full max-w-[820px] rounded-3xl p-5 flex flex-col gap-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="m-0 text-xl font-black text-amber-400">
+                  {mode === 'single' ? '🤖 تشكيل الثنائيات (لعب فردي)' : '🌐 غرفة 2 ضد 2 (PeerJS)'}
+                </h2>
+                <p className="m-0 mt-0.5 text-xs font-bold text-slate-300">
+                  لاعبون حقيقيون: <span className="text-cyan-300">{humanCount}</span> • كمبيوتر:{' '}
+                  <span className="text-amber-300">{botCount}</span>
+                  {rttMs !== null && mode !== 'single' ? (
+                    <span className="mr-2 text-emerald-300">• ({rttMs}ms)</span>
+                  ) : null}
+                </p>
+              </div>
+              <div className="text-[11px] font-bold text-slate-300">
+                {mode === 'guest'
+                  ? 'اضغط على أي مقعد كمبيوتر للانتقال إليه'
+                  : 'اضغط "تبديل" لنقل أي لاعبين بين الفريقين'}
               </div>
             </div>
 
-            <div
-              className={`mt-4 min-h-6 text-sm font-extrabold ${
-                lobbyState === 'error'
-                  ? 'text-rose-400'
-                  : lobbyState === 'paired'
-                    ? 'text-emerald-400'
-                    : 'text-cyan-300'
-              }`}
-            >
-              {lobbyStatus}
-              {rttMs !== null && lobbyState === 'paired' && (
-                <span className="mr-2 text-xs font-bold text-slate-300 tabular-nums">({rttMs}ms)</span>
+            {mode !== 'single' && (
+              <div className="flex flex-col gap-2.5 rounded-2xl border border-white/12 bg-black/35 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold text-slate-300">كود الغرفة:</span>
+                    <span className="font-display rounded-xl border border-cyan-400/45 bg-cyan-400/12 px-3 py-1 text-2xl font-black tracking-widest text-cyan-300">
+                      {roomCode}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCopyCode}
+                      className="rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/20 cursor-pointer"
+                    >
+                      {copyLabel}
+                    </button>
+                    {mode === 'host' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          SFX.unlock();
+                          SFX.play('click');
+                          const pm = ensurePeerManager();
+                          const code = pm.startHost();
+                          setRoomCode(code);
+                        }}
+                        className="rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/20 cursor-pointer"
+                      >
+                        🔄 كود جديد
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={joinInput}
+                    maxLength={8}
+                    onChange={(e) => setJoinInput(e.target.value.toUpperCase())}
+                    placeholder="أدخل كود غرفة صديقك (مثال: TB1234)"
+                    className="min-w-[200px] flex-1 rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-sm font-bold text-white outline-none focus:border-cyan-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleJoinRoom}
+                    className="rounded-xl bg-gradient-to-l from-cyan-400 to-sky-500 px-4 py-2 text-xs font-black text-slate-950 transition active:scale-95 cursor-pointer"
+                  >
+                    دخول للغرفة
+                  </button>
+                </div>
+
+                <div
+                  className={`text-xs font-extrabold ${
+                    netStatus.state === 'error'
+                      ? 'text-rose-400'
+                      : netStatus.state === 'paired'
+                        ? 'text-emerald-300'
+                        : 'text-cyan-200'
+                  }`}
+                >
+                  {netStatus.text}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-2 rounded-2xl border border-cyan-400/30 bg-cyan-500/8 p-3">
+                <div className="text-sm font-black text-cyan-300">🔵 الفريق الأزرق (يسار)</div>
+                {roster.filter((s) => s.team === 0).map(renderSlotCard)}
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/8 p-3">
+                <div className="text-sm font-black text-amber-300">🟡 الفريق الذهبي (يمين)</div>
+                {roster.filter((s) => s.team === 1).map(renderSlotCard)}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  SFX.unlock();
+                  SFX.play('click');
+                  goToMenu();
+                }}
+                className="rounded-2xl border border-white/15 bg-white/10 px-5 py-3 text-xs font-extrabold text-white transition hover:bg-white/20 cursor-pointer"
+              >
+                رجوع للقائمة
+              </button>
+
+              {mode !== 'guest' ? (
+                <button
+                  type="button"
+                  onClick={handleStartFromLobby}
+                  className="flex-1 rounded-2xl bg-gradient-to-l from-emerald-400 to-cyan-400 px-6 py-3 text-sm font-black text-slate-950 shadow-lg shadow-emerald-500/25 transition active:scale-[0.98] cursor-pointer sm:flex-none sm:min-w-[260px]"
+                >
+                  🎡 بدء المباراة وعجلة القوى
+                </button>
+              ) : (
+                <div className="rounded-2xl border border-cyan-400/30 bg-cyan-400/10 px-5 py-3 text-xs font-extrabold text-cyan-200">
+                  بانتظار المضيف لبدء المباراة...
+                </div>
               )}
             </div>
           </div>
-        </section>
+        </main>
       )}
 
-      {/* SPINNING WHEEL SCREEN */}
+      {/* WHEEL SCREEN (2 spins per player => 4 power cards per team) */}
       {screen === 'wheel' && (
-        <WheelScreen key={wheelKey} statusText={wheelStatus} onCardsComplete={handleWheelComplete} />
+        <WheelScreen
+          key={wheelSessionKey}
+          statusText={wheelStatus}
+          spinsPerPlayer={SPINS_PER_PLAYER}
+          onCardsComplete={handleCardsComplete}
+        />
       )}
 
-      {/* FULLSCREEN GAMEPLAY SCREEN (ZERO backdrop-filter for locked 60/120fps) */}
-      {screen === 'game' && (
-        <section className="fixed inset-0 z-10 h-dvh w-screen overflow-hidden bg-[#050811] touch-none-area">
-          <canvas ref={canvasRef} className="fixed inset-0 block h-dvh w-screen touch-none-area" />
+      {/* GAME SCREEN */}
+      <div className={`fixed inset-0 z-20 ${screen === 'game' ? 'block' : 'hidden'}`}>
+        <canvas ref={canvasRef} className="block h-full w-full touch-none-area" />
 
-          {/* Top Game HUD */}
-          <div
-            className="fixed left-0 right-0 top-0 z-30 flex items-center justify-between gap-1.5 px-2 pointer-events-none"
-            style={{
-              paddingTop: 'max(6px, env(safe-area-inset-top))',
-              paddingLeft: 'max(8px, env(safe-area-inset-left))',
-              paddingRight: 'max(8px, env(safe-area-inset-right))',
-            }}
-          >
+        {/* Compact top HUD (zero backdrop-filter during gameplay for silky 60fps) */}
+        <div className="pointer-events-none fixed top-2 right-2.5 left-2.5 z-30 flex items-start justify-between gap-2">
+          <div className="flex items-center gap-1.5 pointer-events-auto">
             <button
               type="button"
-              onClick={returnToMainMenu}
-              title="القائمة"
-              className="pointer-events-auto shrink-0 rounded-xl border border-white/20 bg-slate-950/85 px-2.5 py-1.5 text-sm font-extrabold text-white active:scale-90 cursor-pointer"
+              onClick={() => {
+                SFX.unlock();
+                SFX.play('click');
+                goToMenu();
+              }}
+              className="rounded-xl border border-white/15 bg-[#090f22]/90 px-2.5 py-1.5 text-xs font-extrabold text-white transition hover:bg-white/15 cursor-pointer"
             >
               🏠
             </button>
-
-            <div className="flex min-w-0 flex-1 items-center gap-1.5">
-              <div className="max-w-[130px] truncate text-xs sm:text-base font-black text-cyan-300 drop-shadow">
-                {hud?.p1Name || 'اللاعب 1'}
-              </div>
-              <div className="flex gap-1">
-                {oppCardsLeft.map((c, idx) => {
-                  const meta = POWER_CARDS.find((m) => m.id === c.id);
-                  return (
-                    <div
-                      key={idx}
-                      className={`rounded-lg border px-1.5 py-0.5 text-[11px] font-bold ${
-                        c.used && c.active
-                          ? 'border-emerald-400 bg-emerald-500/30 opacity-100'
-                          : c.used
-                            ? 'border-slate-600 bg-slate-900/70 opacity-25'
-                            : 'border-white/20 bg-slate-950/85'
-                      }`}
-                    >
-                      {meta?.icon}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2 rounded-2xl border border-white/20 bg-slate-950/90 px-3 py-1 shadow-xl">
-              <span className="min-w-6 text-center text-xl sm:text-3xl font-black text-cyan-300 tabular-nums leading-none">
-                {hud?.score1 ?? 0}
-              </span>
-              <span className="rounded-lg bg-amber-400/20 px-2 py-0.5 text-[10px] sm:text-xs font-extrabold text-amber-300 whitespace-nowrap">
-                {hud?.targetScore === 9 ? 'الحسم: 9 🔥' : 'الفوز: 8'}
-              </span>
-              <span className="min-w-6 text-center text-xl sm:text-3xl font-black text-amber-300 tabular-nums leading-none">
-                {hud?.score2 ?? 0}
-              </span>
-            </div>
-
-            <div className="flex min-w-0 flex-1 flex-row-reverse items-center gap-1.5 text-left">
-              <div className="max-w-[130px] truncate text-xs sm:text-base font-black text-amber-300 drop-shadow">
-                {hud?.p2Name || 'الكمبيوتر'}
-              </div>
-              <div className="flex gap-1">
-                {oppCardsRight.map((c, idx) => {
-                  const meta = POWER_CARDS.find((m) => m.id === c.id);
-                  return (
-                    <div
-                      key={idx}
-                      className={`rounded-lg border px-1.5 py-0.5 text-[11px] font-bold ${
-                        c.used && c.active
-                          ? 'border-emerald-400 bg-emerald-500/30 opacity-100'
-                          : c.used
-                            ? 'border-slate-600 bg-slate-900/70 opacity-25'
-                            : 'border-white/20 bg-slate-950/85'
-                      }`}
-                    >
-                      {meta?.icon}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="pointer-events-auto flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                onClick={toggleMusic}
-                title="الموسيقى الخلفية"
-                className={`rounded-xl border px-2 py-1.5 text-sm font-extrabold active:scale-90 cursor-pointer ${
-                  musicMuted || muted
-                    ? 'border-white/15 bg-slate-950/75 text-slate-400'
-                    : 'border-amber-400/40 bg-amber-950/75 text-amber-200'
-                }`}
-              >
-                {musicMuted || muted ? '🔕' : '🎵'}
-              </button>
-              <button
-                type="button"
-                onClick={toggleMute}
-                title="الصوت"
-                className="rounded-xl border border-white/20 bg-slate-950/85 px-2.5 py-1.5 text-sm font-extrabold text-white active:scale-90 cursor-pointer"
-              >
-                {muted ? '🔇' : '🔊'}
-              </button>
-            </div>
-          </div>
-
-          {/* Portrait Rotate Hint */}
-          {!rotateDismissed && (
             <button
               type="button"
-              onClick={() => setRotateDismissed(true)}
-              className="fixed left-1/2 top-14 z-20 hidden -translate-x-1/2 items-center gap-1.5 rounded-full border border-cyan-400/40 bg-slate-950/90 px-3 py-1 text-[11px] font-extrabold text-sky-100 max-md:portrait:inline-flex cursor-pointer"
+              onClick={toggleCameraMode}
+              className="rounded-xl border border-cyan-400/40 bg-[#090f22]/90 px-2.5 py-1.5 text-[11px] font-extrabold text-cyan-200 transition hover:bg-cyan-500/20 cursor-pointer"
             >
-              📱 أدر الهاتف بالعرض لملعب أكبر ✕
+              {cameraMode === 'smart' ? '🎥 ذكي' : '🎥 كامل'}
             </button>
-          )}
+          </div>
 
-          {/* Banner & Match Over Overlay */}
-          <div className="pointer-events-none fixed left-1/2 top-[46%] z-40 -translate-x-1/2 -translate-y-1/2 text-center">
-            {hud?.banner && !hud.matchOver && (
-              <div
-                className="whitespace-nowrap rounded-2xl border-2 border-white/25 bg-slate-950/92 px-6 py-2.5 text-2xl sm:text-4xl font-black text-white shadow-2xl"
-                style={{ textShadow: '0 0 22px rgba(0,229,255,0.65)' }}
-              >
-                {hud.banner}
-              </div>
-            )}
-
-            {hud?.matchOver && (
-              <div className="pointer-events-auto min-w-[290px] rounded-3xl border-2 border-amber-400 bg-[#0b132a]/96 px-7 py-6 shadow-2xl">
-                <h2 className="m-0 mb-2 text-2xl font-black text-amber-400">
-                  🏆 الفائز: {hud.matchOver.winnerName}
-                </h2>
-                <div className="mb-4 text-2xl font-black text-white tabular-nums">
-                  {hud.matchOver.s1} - {hud.matchOver.s2}
-                </div>
-                <div className="flex flex-wrap justify-center gap-2.5">
-                  {hud.matchOver.canPlayAgain && (
-                    <button
-                      type="button"
-                      onClick={handlePlayAgain}
-                      className="rounded-xl bg-gradient-to-l from-cyan-400 to-sky-500 px-5 py-2.5 text-sm font-black text-slate-950 cursor-pointer"
+          <div className="flex flex-1 max-w-[780px] items-center justify-center gap-1.5 sm:gap-3">
+            {/* Blue team (Team 0) */}
+            <div className="hidden min-w-0 flex-1 flex-col items-end sm:flex">
+              <div className="truncate text-[11px] font-black text-cyan-300">{hud.t0Names}</div>
+              <div className="mt-0.5 flex items-center gap-1">
+                {hud.t0Cards.map((c, idx) => {
+                  const meta = POWER_CARDS.find((p) => p.id === c.id);
+                  return (
+                    <span
+                      key={idx}
+                      className={`inline-flex h-6 w-6 items-center justify-center rounded-lg border text-xs ${
+                        c.used
+                          ? 'border-white/10 bg-black/40 opacity-35'
+                          : 'border-cyan-400/50 bg-[#0a142c]/90'
+                      }`}
                     >
-                      🎡 مباراة جديدة
-                    </button>
-                  )}
+                      {meta?.icon}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Scoreboard */}
+            <div className="flex items-center gap-2 rounded-2xl border border-white/18 bg-[#070d1e]/92 px-3 py-1 shadow-xl sm:gap-3 sm:px-4">
+              <span className="font-display tabular-nums text-2xl font-black text-cyan-300 sm:text-3xl">
+                {hud.score0}
+              </span>
+              <div className="flex flex-col items-center leading-tight">
+                <span className={`text-[10px] font-extrabold ${isOvertime ? 'text-rose-400' : 'text-amber-300'}`}>
+                  {isOvertime ? `الحسم: ${hud.targetScore} 🔥` : `الفوز: ${hud.targetScore}`}
+                </span>
+                {rttMs !== null && mode !== 'single' && (
+                  <span className="tabular-nums text-[9px] font-bold text-emerald-300">{rttMs}ms</span>
+                )}
+              </div>
+              <span className="font-display tabular-nums text-2xl font-black text-amber-300 sm:text-3xl">
+                {hud.score1}
+              </span>
+            </div>
+
+            {/* Gold team (Team 1) */}
+            <div className="hidden min-w-0 flex-1 flex-col items-start sm:flex">
+              <div className="truncate text-[11px] font-black text-amber-300">{hud.t1Names}</div>
+              <div className="mt-0.5 flex items-center gap-1">
+                {hud.t1Cards.map((c, idx) => {
+                  const meta = POWER_CARDS.find((p) => p.id === c.id);
+                  return (
+                    <span
+                      key={idx}
+                      className={`inline-flex h-6 w-6 items-center justify-center rounded-lg border text-xs ${
+                        c.used
+                          ? 'border-white/10 bg-black/40 opacity-35'
+                          : 'border-amber-400/50 bg-[#0a142c]/90'
+                      }`}
+                    >
+                      {meta?.icon}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 pointer-events-auto">
+            <button
+              type="button"
+              onClick={toggleMusic}
+              className={`rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                musicEnabled
+                  ? 'border-cyan-400/45 bg-[#090f22]/90 text-cyan-200'
+                  : 'border-white/15 bg-[#090f22]/90 text-slate-400'
+              }`}
+              title="الموسيقى"
+            >
+              {musicEnabled ? '🎵' : '🎶'}
+            </button>
+            <button
+              type="button"
+              onClick={toggleMute}
+              className="rounded-xl border border-white/15 bg-[#090f22]/90 px-2.5 py-1.5 text-xs font-extrabold text-white cursor-pointer"
+              title="الصوت"
+            >
+              {muted ? '🔇' : '🔊'}
+            </button>
+          </div>
+        </div>
+
+        {/* Center match banner */}
+        {hud.banner && (
+          <div className="pointer-events-none fixed top-20 left-1/2 z-30 -translate-x-1/2 rounded-2xl border border-amber-400/55 bg-[#070d1e]/92 px-5 py-2 text-center text-base font-black text-amber-300 shadow-2xl sm:text-xl">
+            {hud.banner}
+          </div>
+        )}
+
+        {/* Match-over modal */}
+        {hud.matchOver && (
+          <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#040812]/80 p-4">
+            <div className="w-full max-w-[420px] rounded-3xl border border-amber-400/50 bg-[#0b132a] p-6 text-center shadow-2xl">
+              <div className="text-4xl">🏆</div>
+              <h2
+                className={`m-0 mt-2 text-2xl font-black ${
+                  hud.matchOver.winTeam === 0 ? 'text-cyan-300' : 'text-amber-300'
+                }`}
+              >
+                {hud.matchOver.winnerLabel}
+              </h2>
+              <p className="m-0 mt-1 text-sm font-bold text-slate-200">{hud.matchOver.winnerNames}</p>
+              <div className="font-display tabular-nums my-4 flex items-center justify-center gap-4 text-4xl font-black">
+                <span className="text-cyan-300">{hud.matchOver.s0}</span>
+                <span className="text-slate-400">-</span>
+                <span className="text-amber-300">{hud.matchOver.s1}</span>
+              </div>
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                {hud.matchOver.canPlayAgain && (
                   <button
                     type="button"
-                    onClick={returnToMainMenu}
-                    className="rounded-xl bg-gradient-to-l from-amber-400 to-orange-500 px-5 py-2.5 text-sm font-black text-slate-950 cursor-pointer"
+                    onClick={handlePlayAgain}
+                    className="flex-1 rounded-2xl bg-gradient-to-l from-amber-400 to-orange-500 px-4 py-3 text-sm font-black text-slate-950 transition active:scale-95 cursor-pointer"
                   >
-                    🏠 الرئيسية
+                    🔄 مباراة جديدة
                   </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Player Power Cards Bar */}
-          <div
-            className="tb-bottom-powers fixed left-1/2 z-30 flex -translate-x-1/2 items-center justify-center gap-1.5"
-            style={{ bottom: 'max(8px, env(safe-area-inset-bottom))' }}
-          >
-            {myCards.map((c, slotIdx) => {
-              const meta = POWER_CARDS.find((m) => m.id === c.id);
-              if (!meta) return null;
-              return (
+                )}
                 <button
-                  key={slotIdx}
                   type="button"
-                  disabled={c.used}
-                  onTouchStart={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    SFX.unlock();
-                    engineRef.current?.triggerCardFromUI(slotIdx);
-                  }}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.currentTarget.blur();
-                    SFX.unlock();
-                    engineRef.current?.triggerCardFromUI(slotIdx);
-                  }}
-                  className={`tb-bottom-card flex items-center justify-center gap-1.5 rounded-2xl border-2 px-2.5 py-1.5 text-xs font-extrabold text-white shadow-lg transition active:scale-90 whitespace-nowrap cursor-pointer ${
-                    c.used && c.active
-                      ? 'border-emerald-400 bg-emerald-500/30 opacity-100 pointer-events-none'
-                      : c.used
-                        ? 'border-slate-600 bg-slate-950/75 opacity-25 pointer-events-none'
-                        : 'border-amber-400 bg-slate-950/88 hover:bg-slate-900'
-                  }`}
+                  onClick={goToMenu}
+                  className="flex-1 rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-extrabold text-white transition hover:bg-white/20 cursor-pointer"
                 >
-                  <span className="hidden lg:inline rounded bg-white/10 px-1.5 text-[10px] text-amber-300">
-                    {slotIdx + 1}
-                  </span>
-                  <span className="text-base leading-none">{meta.icon}</span>
-                  <span className="hidden lg:inline">{meta.name}</span>
+                  🏠 القائمة
                 </button>
-              );
-            })}
-          </div>
-
-          {/* Touch & Mouse Controls */}
-          <div
-            ref={touchControlsRef}
-            dir="ltr"
-            className="pointer-events-none fixed left-0 right-0 bottom-0 z-30 flex items-end justify-between px-2.5 touch-none-area"
-            style={{
-              bottom: 'max(8px, env(safe-area-inset-bottom))',
-              left: 'max(10px, env(safe-area-inset-left))',
-              right: 'max(10px, env(safe-area-inset-right))',
-            }}
-          >
-            <div className="pointer-events-auto flex items-center gap-2.5 touch-none-area">
-              <button
-                ref={btnLeftRef}
-                type="button"
-                {...bindMouseButton('left')}
-                className={`ctrl-btn-game tb-ctrl-btn flex h-[58px] w-[66px] sm:h-[70px] sm:w-[78px] flex-col items-center justify-center rounded-2xl border-2 border-white/25 bg-slate-950/65 text-xl font-black text-white shadow-lg cursor-pointer select-none ${
-                  activeCtrls.left ? 'pressed' : ''
-                }`}
-              >
-                <span className="pointer-events-none">◀</span>
-                <span className="tb-ctrl-lbl pointer-events-none text-[10px] font-extrabold opacity-90">يسار</span>
-              </button>
-              <button
-                ref={btnRightRef}
-                type="button"
-                {...bindMouseButton('right')}
-                className={`ctrl-btn-game tb-ctrl-btn flex h-[58px] w-[66px] sm:h-[70px] sm:w-[78px] flex-col items-center justify-center rounded-2xl border-2 border-white/25 bg-slate-950/65 text-xl font-black text-white shadow-lg cursor-pointer select-none ${
-                  activeCtrls.right ? 'pressed' : ''
-                }`}
-              >
-                <span className="pointer-events-none">▶</span>
-                <span className="tb-ctrl-lbl pointer-events-none text-[10px] font-extrabold opacity-90">يمين</span>
-              </button>
+              </div>
             </div>
+          </div>
+        )}
 
-            <div className="pointer-events-auto flex items-center gap-2.5 touch-none-area">
+        {/* Bottom local power cards (keys 1 & 2) */}
+        <div className="tb-bottom-powers pointer-events-none fixed bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2">
+          {hud.myCards.map((c, idx) => {
+            const meta = POWER_CARDS.find((p) => p.id === c.id);
+            if (!meta) return null;
+            return (
               <button
-                ref={btnJumpRef}
+                key={idx}
                 type="button"
-                {...bindMouseButton('jump')}
-                className={`ctrl-btn-game tb-ctrl-btn jump-btn flex h-[58px] w-[66px] sm:h-[70px] sm:w-[78px] flex-col items-center justify-center rounded-2xl border-2 border-emerald-400/60 bg-slate-950/65 text-xl font-black text-white shadow-lg cursor-pointer select-none ${
-                  activeCtrls.jump ? 'pressed' : ''
+                disabled={c.used}
+                onClick={() => {
+                  SFX.unlock();
+                  engineRef.current?.triggerCardFromUI(idx);
+                }}
+                className={`tb-bottom-card pointer-events-auto flex items-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-black transition cursor-pointer disabled:opacity-35 disabled:cursor-default ${
+                  c.active
+                    ? 'border-amber-300 bg-amber-400/25 text-white shadow-lg shadow-amber-500/30'
+                    : 'border-white/20 bg-[#090f22]/92 text-white hover:border-cyan-400'
                 }`}
               >
-                <span className="pointer-events-none">▲</span>
-                <span className="tb-ctrl-lbl pointer-events-none text-[10px] font-extrabold opacity-90">قفز</span>
-              </button>
-              <button
-                ref={btnShootRef}
-                type="button"
-                {...bindMouseButton('shootHold')}
-                className={`ctrl-btn-game tb-ctrl-btn tb-shoot-btn shoot-btn relative flex h-[58px] w-[76px] sm:h-[70px] sm:w-[92px] flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-amber-400/65 bg-slate-950/65 text-xl font-black text-white shadow-lg cursor-pointer select-none ${
-                  activeCtrls.shootHold ? 'pressed' : ''
-                }`}
-              >
-                <div
-                  className="pointer-events-none absolute bottom-0 left-0 right-0 opacity-85"
-                  style={{
-                    height: `${chargePct}%`,
-                    background: 'linear-gradient(to top, #00e5ff, #ffc400, #ff2e7e)',
-                  }}
-                />
-                <span className="pointer-events-none relative z-10">⚡</span>
-                <span className="tb-ctrl-lbl pointer-events-none relative z-10 text-[10px] font-extrabold opacity-95">
-                  {chargeLabel}
+                <span className="text-base">{meta.icon}</span>
+                <span className="hidden sm:inline">{meta.name}</span>
+                <span className="rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-cyan-200">
+                  {idx + 1}
                 </span>
               </button>
-            </div>
+            );
+          })}
+        </div>
+
+        {/* Multi-touch controls */}
+        <div
+          ref={controlsRef}
+          className="pointer-events-none fixed right-3 bottom-3 left-3 z-30 flex items-end justify-between"
+          dir="ltr"
+        >
+          <div className="flex items-center gap-2 pointer-events-auto">
+            <button
+              type="button"
+              data-ctrl="left"
+              onMouseDown={() => handleMouseControlDown('left')}
+              className={`ctrl-btn-game tb-ctrl-btn flex h-14 w-16 flex-col items-center justify-center rounded-2xl border border-white/20 bg-[#090f22]/85 text-xl font-black text-white touch-none-area ${
+                activeCtrl.left ? 'pressed' : ''
+              }`}
+            >
+              <span>◀</span>
+              <span className="tb-ctrl-lbl text-[9px] font-bold text-slate-300">يسار</span>
+            </button>
+            <button
+              type="button"
+              data-ctrl="right"
+              onMouseDown={() => handleMouseControlDown('right')}
+              className={`ctrl-btn-game tb-ctrl-btn flex h-14 w-16 flex-col items-center justify-center rounded-2xl border border-white/20 bg-[#090f22]/85 text-xl font-black text-white touch-none-area ${
+                activeCtrl.right ? 'pressed' : ''
+              }`}
+            >
+              <span>▶</span>
+              <span className="tb-ctrl-lbl text-[9px] font-bold text-slate-300">يمين</span>
+            </button>
           </div>
-        </section>
-      )}
 
-      {/* Modals */}
-      <InstructionsModal open={instOpen} onClose={() => setInstOpen(false)} />
-    </div>
-  );
-}
+          <div className="flex items-center gap-2 pointer-events-auto">
+            <button
+              type="button"
+              data-ctrl="jump"
+              onMouseDown={() => handleMouseControlDown('jump')}
+              className={`ctrl-btn-game jump-btn tb-ctrl-btn flex h-14 w-16 flex-col items-center justify-center rounded-2xl border border-emerald-400/35 bg-[#090f22]/85 text-xl font-black text-emerald-300 touch-none-area ${
+                activeCtrl.jump ? 'pressed' : ''
+              }`}
+            >
+              <span>▲</span>
+              <span className="tb-ctrl-lbl text-[9px] font-bold text-emerald-200">قفز</span>
+            </button>
+            <button
+              type="button"
+              data-ctrl="shootHold"
+              onMouseDown={() => handleMouseControlDown('shootHold')}
+              className={`ctrl-btn-game shoot-btn tb-ctrl-btn tb-shoot-btn relative flex h-14 w-20 flex-col items-center justify-center overflow-hidden rounded-2xl border border-amber-400/45 bg-[#090f22]/85 text-xl font-black text-amber-300 touch-none-area ${
+                activeCtrl.shootHold ? 'pressed' : ''
+              }`}
+            >
+              <span
+                className="pointer-events-none absolute right-0 bottom-0 left-0 bg-amber-400/35 transition-none"
+                style={{ height: `${chargePct}%` }}
+              />
+              <span className="relative z-10">⚽</span>
+              <span className="tb-ctrl-lbl relative z-10 text-[9px] font-bold text-amber-200">شووت</span>
+            </button>
+          </div>
+        </div>
+      </div>
 
-function OptionBox({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-2.5">
-      <div className="mb-1.5 text-xs font-extrabold text-slate-200/90">{title}</div>
-      <div className="flex gap-1.5">{children}</div>
+      <InstructionsModal open={showInstructions} onClose={() => setShowInstructions(false)} />
     </div>
   );
 }

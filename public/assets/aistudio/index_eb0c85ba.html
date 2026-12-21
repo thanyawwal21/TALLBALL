@@ -1,0 +1,1447 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>TALL BALL 2 VS 2</title>
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap');
+    :root {
+      --bg-dark: #070b16; --panel: rgba(15, 23, 46, 0.94); --border: rgba(255, 255, 255, 0.14);
+      --accent: #00e5ff; --gold: #ffc400; --pink: #ff2e7e; --green: #00e676;
+    }
+    * {
+      box-sizing: border-box; user-select: none; -webkit-user-select: none;
+      -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+    }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at top, #17264d 0%, #070b16 75%); color: #fff; touch-action: none;
+    }
+    .screen {
+      position: fixed; inset: 0; display: none; flex-direction: column;
+      align-items: center; padding: 58px 12px 18px; overflow-y: auto; touch-action: pan-y;
+    }
+    .screen.active { display: flex; }
+    .top-bar {
+      position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right)); display: flex; justify-content: space-between;
+      align-items: center; z-index: 60; pointer-events: none;
+    }
+    .top-bar button { pointer-events: auto; }
+    .icon-btn {
+      background: rgba(18, 28, 56, 0.92); border: 1px solid var(--border); color: #fff;
+      border-radius: 13px; padding: 7px 13px; font-size: 13px; font-weight: 800; cursor: pointer;
+      transition: transform 0.12s, background 0.15s; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .icon-btn:hover { background: rgba(36, 52, 95, 0.98); }
+    .icon-btn:active { transform: scale(0.94); }
+    .menu-card, .lobby-card {
+      margin: auto; width: 100%; max-width: 780px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 26px; padding: 20px 22px; box-shadow: 0 24px 70px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.14);
+    }
+    .lobby-card { text-align: center; }
+    .logo-wrap { text-align: center; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .logo-title {
+      font-size: clamp(34px, 6.5vw, 54px); font-weight: 900; letter-spacing: 4px; margin: 0; color: #fff;
+      text-shadow: 0 0 18px rgba(0,229,255,0.85), 0 4px 0 #0077b6, 0 8px 22px rgba(0,0,0,0.75);
+      line-height: 1.1; direction: ltr;
+    }
+    .logo-subtitle {
+      margin: 4px 0 0; font-size: clamp(16px, 2.8vw, 22px); font-weight: 900; letter-spacing: 6px;
+      color: var(--gold); text-shadow: 0 0 14px rgba(255,196,0,0.55), 0 2px 6px rgba(0,0,0,0.8);
+      direction: ltr; line-height: 1.2;
+    }
+    .name-row {
+      display: flex; gap: 10px; align-items: center; margin-bottom: 12px;
+      background: rgba(0,0,0,0.32); border: 1px solid var(--border); border-radius: 15px; padding: 8px 14px;
+    }
+    .name-row label { font-weight: 800; color: var(--accent); white-space: nowrap; font-size: 14px; }
+    .name-row input {
+      flex: 1; background: transparent; border: none; outline: none; color: #fff; font-size: 16px;
+      font-weight: 700; min-width: 0; user-select: text; -webkit-user-select: text;
+    }
+    .name-row input::placeholder { color: rgba(255,255,255,0.38); }
+    .custom-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 600px) { .custom-grid { grid-template-columns: 1fr; } }
+    .opt-box { background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 15px; padding: 9px 11px; }
+    .opt-title { font-size: 13px; font-weight: 800; color: rgba(255,255,255,0.82); margin-bottom: 7px; }
+    .pills { display: flex; gap: 6px; }
+    .boot-pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 6px; }
+    .pill {
+      flex: 1; border: 1px solid rgba(255,255,255,0.14); background: rgba(0,0,0,0.28); color: #ddd;
+      border-radius: 10px; padding: 7px 6px; font-size: 12px; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.14s;
+    }
+    .pill.selected { border-color: var(--accent); background: rgba(0,229,255,0.2); color: #fff; box-shadow: 0 0 12px rgba(0,229,255,0.28); }
+    .swatch { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,0.65); flex-shrink: 0; }
+    .mode-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 520px) { .mode-btns { grid-template-columns: 1fr; } }
+    .btn-primary, .btn-secondary {
+      border: none; border-radius: 15px; padding: 13px 16px; font-size: 16px; font-weight: 900;
+      cursor: pointer; color: #06101d; transition: transform 0.12s, opacity 0.15s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-primary { background: linear-gradient(135deg, #00e5ff, #00b0ff); box-shadow: 0 8px 24px rgba(0,229,255,0.35); }
+    .btn-secondary { background: linear-gradient(135deg, #ffc400, #ff9100); box-shadow: 0 8px 24px rgba(255,196,0,0.32); }
+    .btn-primary:active, .btn-secondary:active { transform: scale(0.96); }
+    .btn-primary:disabled, .btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(4,8,18,0.88); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 120; }
+    .modal-backdrop.open { display: flex; }
+    .modal-box { width: 100%; max-width: 680px; max-height: 86vh; overflow-y: auto; background: #101933; border: 1px solid rgba(255,255,255,0.16); border-radius: 24px; padding: 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.75); touch-action: pan-y; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .modal-header h2 { margin: 0; font-size: 20px; color: var(--accent); }
+    .inst-list { margin: 0; padding-right: 18px; line-height: 1.82; font-size: 14px; color: #e2e8f0; }
+    .inst-list li { margin-bottom: 8px; }
+    .inst-badge { display: inline-block; padding: 1px 8px; border-radius: 8px; background: rgba(0,229,255,0.16); color: var(--accent); font-weight: 800; font-size: 13px; }
+    .code-display { font-size: 26px; font-weight: 900; letter-spacing: 4px; color: var(--gold); background: rgba(0,0,0,0.4); border: 2px dashed rgba(255,196,0,0.45); border-radius: 14px; padding: 8px 16px; margin: 8px 0; direction: ltr; display: inline-block; }
+    .join-row { display: flex; gap: 8px; margin: 8px auto 0; max-width: 380px; }
+    .join-row input { flex: 1; background: rgba(0,0,0,0.38); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; color: #fff; font-size: 17px; font-weight: 800; text-align: center; letter-spacing: 2px; text-transform: uppercase; direction: ltr; outline: none; user-select: text; -webkit-user-select: text; }
+    .status-text { margin-top: 10px; font-size: 14px; color: var(--accent); min-height: 22px; font-weight: 700; }
+    .teams-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; text-align: right; }
+    @media (max-width: 620px) { .teams-grid { grid-template-columns: 1fr; } }
+    .team-panel { background: rgba(0,0,0,0.28); border: 1.5px solid rgba(255,255,255,0.14); border-radius: 16px; padding: 10px; }
+    .team-panel.t0 { border-color: rgba(0,229,255,0.42); }
+    .team-panel.t1 { border-color: rgba(255,196,0,0.42); }
+    .team-panel-hdr { font-size: 14px; font-weight: 900; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .slot-card { background: rgba(255,255,255,0.05); border: 1.5px solid rgba(255,255,255,0.12); border-radius: 13px; padding: 8px 10px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
+    .slot-card:last-child { margin-bottom: 0; }
+    .slot-card:hover { background: rgba(255,255,255,0.09); }
+    .slot-card.selected-swap { border-color: var(--green); background: rgba(0,230,118,0.16); box-shadow: 0 0 12px rgba(0,230,118,0.35); }
+    .slot-card.is-me { border-color: rgba(0,229,255,0.65); }
+    .slot-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .slot-name { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .slot-role { font-size: 11px; color: #94a3b8; font-weight: 700; }
+    .slot-actions { display: flex; gap: 5px; flex-shrink: 0; }
+    .mini-btn { background: rgba(15,23,46,0.9); border: 1px solid rgba(255,255,255,0.22); color: #fff; border-radius: 9px; padding: 5px 8px; font-size: 11px; font-weight: 800; cursor: pointer; }
+    .wheel-wrap { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 660px; background: var(--panel); border: 1px solid var(--border); border-radius: 26px; padding: 16px; }
+    .wheel-stage { position: relative; width: min(310px, 72vw, 46vh); height: min(310px, 72vw, 46vh); display: flex; align-items: center; justify-content: center; }
+    #wheelCanvas { width: 100%; height: 100%; cursor: grab; touch-action: none; filter: drop-shadow(0 12px 28px rgba(0,0,0,0.55)); }
+    .wheel-pointer { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 15px solid transparent; border-right: 15px solid transparent; border-top: 28px solid #ffc400; z-index: 5; }
+    .picked-cards { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; width: 100%; }
+    .card-slot { min-width: 160px; flex: 1; max-width: 240px; background: rgba(0,0,0,0.35); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; text-align: center; font-size: 13px; font-weight: 700; }
+    .card-slot.filled { border-color: var(--gold); background: rgba(255,196,0,0.16); color: #fff; }
+    #gameScreen { padding: 0; overflow: hidden; background: #050811; touch-action: none; width: 100vw; height: 100dvh; }
+    #gameCanvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; z-index: 1; touch-action: none; }
+    .game-hud { position: fixed; top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); display: flex; align-items: center; justify-content: space-between; gap: 6px; z-index: 30; pointer-events: none; }
+    .game-hud button { pointer-events: auto; }
+    .hud-util-btn { background: rgba(12,18,38,0.88); border: 1px solid rgba(255,255,255,0.18); color: #fff; border-radius: 12px; padding: 6px 10px; font-size: 13px; font-weight: 800; cursor: pointer; flex-shrink: 0; }
+    .team-hud { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+    .team-hud.right { flex-direction: row-reverse; text-align: left; }
+    .t-names { font-weight: 900; font-size: clamp(10.5px, 1.8vw, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; text-shadow: 0 2px 6px rgba(0,0,0,0.9); }
+    .power-bar { display: flex; gap: 3px; }
+    .p-card-btn { background: rgba(14,22,46,0.88); border: 1.5px solid rgba(255,255,255,0.22); color: #fff; border-radius: 9px; padding: 2px 5px; font-size: 11px; font-weight: 800; display: flex; align-items: center; pointer-events: none; }
+    .p-card-btn.used { opacity: 0.25; border-color: #555; }
+    .p-card-btn.active-buff { opacity: 1; border-color: var(--green); box-shadow: 0 0 10px rgba(0,230,118,0.65); background: rgba(0,230,118,0.26); }
+    .bottom-power-bar { position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; z-index: 38; pointer-events: auto; touch-action: manipulation; }
+    .bottom-card-btn { background: rgba(14,22,46,0.90); border: 2px solid var(--gold); color: #fff; border-radius: 15px; padding: 8px 14px; min-height: 44px; font-size: 14px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 4px 16px rgba(0,0,0,0.45); white-space: nowrap; touch-action: manipulation; }
+    .bottom-card-btn * { pointer-events: none; }
+    .bottom-card-btn:active { transform: scale(0.91); }
+    .bottom-card-btn.used { opacity: 0.22; border-color: #555; pointer-events: none; }
+    .bottom-card-btn.active-buff { opacity: 1; border-color: var(--green); box-shadow: 0 0 16px rgba(0,230,118,0.72); background: rgba(0,230,118,0.28); pointer-events: none; }
+    .bottom-card-btn .key-hint { font-size: 11px; color: var(--gold); background: rgba(255,255,255,0.12); padding: 1px 6px; border-radius: 6px; }
+    @media (max-width: 820px) { .bottom-card-btn .card-txt, .bottom-card-btn .key-hint { display: none; } .bottom-card-btn { padding: 7px 14px; font-size: 19px; min-height: 44px; min-width: 52px; } }
+    @media (max-width: 680px) and (orientation: portrait) { .bottom-power-bar { flex-direction: column; gap: 6px; } .bottom-card-btn { padding: 4px 12px; font-size: 18px; min-width: 52px; min-height: 36px; } }
+    .score-board { display: flex; align-items: center; gap: 8px; background: rgba(10,16,36,0.90); border: 1px solid rgba(255,255,255,0.2); padding: 4px 13px; border-radius: 16px; box-shadow: 0 6px 20px rgba(0,0,0,0.5); flex-shrink: 0; }
+    .score-num { font-size: clamp(20px, 3.2vw, 30px); font-weight: 900; min-width: 24px; text-align: center; line-height: 1.1; }
+    .score-target { font-size: 11px; font-weight: 800; color: var(--gold); background: rgba(255,196,0,0.16); padding: 2px 7px; border-radius: 9px; text-align: center; }
+    .rotate-hint { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 28; background: rgba(15,23,46,0.90); border: 1px solid rgba(0,229,255,0.4); color: #e0f2fe; font-size: 11px; font-weight: 800; padding: 4px 12px; border-radius: 20px; display: none; align-items: center; gap: 6px; cursor: pointer; }
+    @media (orientation: portrait) and (max-width: 900px) { .rotate-hint:not(.dismissed) { display: inline-flex; } }
+    .touch-controls { position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); display: flex; justify-content: space-between; align-items: flex-end; z-index: 35; direction: ltr; pointer-events: none; touch-action: none; }
+    .ctrl-group { display: flex; gap: clamp(9px, 2vw, 15px); align-items: center; pointer-events: auto; touch-action: none; }
+    .ctrl-btn { width: clamp(68px, 14.5vw, 92px); height: clamp(62px, 13vw, 82px); border-radius: 20px; border: 2px solid rgba(255,255,255,0.28); background: rgba(16,26,54,0.68); color: #fff; font-size: clamp(21px, 3.6vw, 28px); font-weight: 900; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; touch-action: none; transition: transform 0.06s, background 0.08s; position: relative; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.35); }
+    .ctrl-btn * { pointer-events: none; }
+    .ctrl-btn span.lbl { font-size: 11px; font-weight: 800; opacity: 0.92; }
+    .ctrl-btn.pressed { transform: scale(0.91); background: rgba(0,229,255,0.48); border-color: var(--accent); box-shadow: 0 0 18px rgba(0,229,255,0.55); }
+    .ctrl-btn.jump-btn { border-color: rgba(0,230,118,0.58); }
+    .ctrl-btn.jump-btn.pressed { background: rgba(0,230,118,0.48); border-color: var(--green); }
+    .ctrl-btn.shoot-btn { width: clamp(80px, 16.5vw, 106px); border-color: rgba(255,196,0,0.68); }
+    .ctrl-btn.shoot-btn.pressed { background: rgba(255,196,0,0.42); border-color: var(--gold); }
+    .shoot-fill { position: absolute; bottom: 0; left: 0; right: 0; height: 0%; background: linear-gradient(to top, #00e5ff, #ffc400, #ff2e7e); opacity: 0.8; }
+    .ctrl-btn.shoot-btn > *:not(.shoot-fill) { position: relative; z-index: 2; }
+    @media (max-height: 540px) and (orientation: landscape) {
+      .ctrl-btn { width: 64px; height: 56px; border-radius: 15px; font-size: 20px; }
+      .ctrl-btn.shoot-btn { width: 74px; }
+      .ctrl-btn span.lbl { font-size: 10px; }
+      .bottom-card-btn { padding: 5px 12px; min-height: 44px; font-size: 18px; border-radius: 13px; }
+    }
+    @media (max-height: 410px) and (orientation: landscape) {
+      .ctrl-btn { width: 58px; height: 50px; font-size: 18px; }
+      .ctrl-btn.shoot-btn { width: 68px; }
+      .ctrl-btn span.lbl { display: none; }
+    }
+    .banner-overlay { position: fixed; top: 46%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; text-align: center; z-index: 45; }
+    .banner-text { font-size: clamp(22px, 4.4vw, 42px); font-weight: 900; color: #fff; text-shadow: 0 4px 18px rgba(0,0,0,0.9), 0 0 24px rgba(0,229,255,0.65); background: rgba(10,16,36,0.92); border: 2px solid rgba(255,255,255,0.24); padding: 10px 26px; border-radius: 22px; display: none; white-space: nowrap; }
+    .game-over-box { background: rgba(12,19,40,0.96); border: 2px solid var(--gold); border-radius: 26px; padding: 24px 30px; text-align: center; pointer-events: auto; display: none; box-shadow: 0 24px 60px rgba(0,0,0,0.88); min-width: 290px; }
+    .game-over-box h2 { margin: 0 0 8px; font-size: 26px; color: var(--gold); }
+  </style>
+</head>
+<body>
+
+  <div class="top-bar" id="topBar">
+    <div style="display:flex; gap:8px;">
+      <button class="icon-btn" id="btnMenuTop" style="display:none;">🏠 القائمة</button>
+      <button class="icon-btn" id="btnInst">📖 التعليمات</button>
+    </div>
+    <button class="icon-btn" id="btnMuteTop">🔊 الصوت</button>
+  </div>
+
+  <section id="menuScreen" class="screen active">
+    <div class="menu-card">
+      <div class="logo-wrap">
+        <h1 class="logo-title">TALL BALL</h1>
+        <div class="logo-subtitle">2 VS 2</div>
+      </div>
+
+      <div class="name-row">
+        <label for="playerNameInput">اسم اللاعب:</label>
+        <input id="playerNameInput" type="text" maxlength="16" placeholder="اكتب اسمك هنا..." value="البطل" />
+      </div>
+
+      <div class="custom-grid">
+        <div class="opt-box" style="grid-column:1 / -1;">
+          <div class="opt-title">👟 شكل ولون الحذاء الواقعي (6 تصميمات مختلفة)</div>
+          <div class="boot-pills">
+            <button class="pill selected" data-opt="boot" data-val="0"><span class="swatch" style="background:linear-gradient(135deg,#18181b,#ffffff)"></span>كلاسيك أسود</button>
+            <button class="pill" data-opt="boot" data-val="1"><span class="swatch" style="background:linear-gradient(135deg,#f8fafc,#d4af37)"></span>أبيض ذهبي</button>
+            <button class="pill" data-opt="boot" data-val="2"><span class="swatch" style="background:linear-gradient(135deg,#ef4444,#111827)"></span>أحمر قرمزي</button>
+            <button class="pill" data-opt="boot" data-val="3"><span class="swatch" style="background:linear-gradient(135deg,#00e5ff,#0f172a)"></span>سماوي نيون</button>
+            <button class="pill" data-opt="boot" data-val="4"><span class="swatch" style="background:linear-gradient(135deg,#10b981,#064e3b)"></span>أخضر زمردي</button>
+            <button class="pill" data-opt="boot" data-val="5"><span class="swatch" style="background:linear-gradient(135deg,#a855f7,#3b0764)"></span>بنفسجي ملكي</button>
+          </div>
+        </div>
+
+        <div class="opt-box">
+          <div class="opt-title">🏟️ بيئة ونوع الملعب</div>
+          <div class="pills">
+            <button class="pill selected" data-opt="court" data-val="0"><span class="swatch" style="background:#16a34a"></span>عشب طبيعي</button>
+            <button class="pill" data-opt="court" data-val="1"><span class="swatch" style="background:#c27834"></span>خشب لامع</button>
+            <button class="pill" data-opt="court" data-val="2"><span class="swatch" style="background:#475569"></span>ملعب شارع</button>
+          </div>
+        </div>
+
+        <div class="opt-box">
+          <div class="opt-title">⚽ نوع وشكل الكرة</div>
+          <div class="pills">
+            <button class="pill selected" data-opt="ball" data-val="0"><span class="swatch" style="background:#d9f99d"></span>بادل وبرية</button>
+            <button class="pill" data-opt="ball" data-val="1"><span class="swatch" style="background:linear-gradient(135deg,#fff,#111)"></span>كرة قدم</button>
+            <button class="pill" data-opt="ball" data-val="2"><span class="swatch" style="background:#ea580c"></span>شوارع جلد</button>
+          </div>
+        </div>
+
+        <div class="opt-box">
+          <div class="opt-title">🕸️ شكل وخامة الشبكة</div>
+          <div class="pills">
+            <button class="pill selected" data-opt="net" data-val="0"><span class="swatch" style="background:#1e293b"></span>قماش أسود</button>
+            <button class="pill" data-opt="net" data-val="1"><span class="swatch" style="background:#f8fafc"></span>أبيض كلاسيك</button>
+            <button class="pill" data-opt="net" data-val="2"><span class="swatch" style="background:#94a3b8"></span>سلك معدني</button>
+          </div>
+        </div>
+
+        <div class="opt-box">
+          <div class="opt-title">⚡ وتيرة اللعب وسرعة الكرة</div>
+          <div class="pills">
+            <button class="pill" data-opt="speed" data-val="slow">بطيء</button>
+            <button class="pill selected" data-opt="speed" data-val="normal">متوسط</button>
+            <button class="pill" data-opt="speed" data-val="fast">سريع</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="mode-btns">
+        <button class="btn-primary" id="btnSingle">🤖 فردي (مع رفيق ضد 2 كمبيوتر)</button>
+        <button class="btn-secondary" id="btnOnline">🌐 أونلاين PeerJS (2 إلى 4 لاعبين)</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="lobbyScreen" class="screen">
+    <div class="lobby-card">
+      <h2 id="lobbyTitle" style="margin:0 0 6px; color:var(--gold); font-size:22px;">🌐 صالة اللعب الجماعي PeerJS (2 ضد 2)</h2>
+      <div id="onlineRoomBox">
+        <div id="hostCodeArea">
+          <div style="font-size:13px; color:#cbd5e1;">شارك كود غرفتك مع أصدقائك (2 أو 3 أو 4 لاعبين، والباقي كمبيوتر):</div>
+          <div style="display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:4px;">
+            <div class="code-display" id="myRoomCode">...</div>
+            <button class="icon-btn" id="btnCopyCode">📋 نسخ الكود</button>
+            <button class="icon-btn" id="btnNewCode">🔄 كود جديد</button>
+          </div>
+        </div>
+        <div id="joinBoxArea" style="border-top:1px solid var(--border); padding-top:10px; margin-top:8px;">
+          <div style="font-size:13px; color:#cbd5e1;">أو انضم لغرفة صديقك بكوده:</div>
+          <div class="join-row">
+            <input id="joinCodeInput" type="text" placeholder="TB1234" maxlength="8" />
+            <button class="btn-primary" id="btnJoinRoom" style="padding:10px 18px; font-size:15px;">دخول</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="lobbyHelp" style="font-size:13px; color:#94a3b8; font-weight:700; margin-top:8px;">
+        اختر أي لاعبين للتبديل بينهما وتجميع الفِرق حسب رغبتك
+      </div>
+      <div id="lobbyCounts" style="font-size:13px; font-weight:800; color:var(--accent); margin-top:4px;"></div>
+
+      <div class="teams-grid">
+        <div class="team-panel t0">
+          <div class="team-panel-hdr" style="color:#00e5ff;"><span>🔵 الفريق الأزرق (يسار)</span><span style="font-size:11px;">4 كروت</span></div>
+          <div id="team0Slots"></div>
+        </div>
+        <div class="team-panel t1">
+          <div class="team-panel-hdr" style="color:#ffc400;"><span>🟡 الفريق الذهبي (يمين)</span><span style="font-size:11px;">4 كروت</span></div>
+          <div id="team1Slots"></div>
+        </div>
+      </div>
+
+      <button class="btn-primary" id="btnStartLobby" style="width:100%; max-width:380px; margin:6px auto 0;">🎡 بدء المباراة (عجلة القوى — لفّتان لكل لاعب)</button>
+      <div class="status-text" id="lobbyStatus"></div>
+    </div>
+  </section>
+
+  <section id="wheelScreen" class="screen">
+    <div class="wheel-wrap">
+      <h2 style="margin:0; font-size:21px; color:var(--gold);">🎡 عجلة القوى الخارقة</h2>
+      <div id="wheelSubtitle" style="font-size:13px; color:#cbd5e1; font-weight:700;">أدر العجلة باللمس أو أوتوماتيك (متبقي لفّتان)</div>
+      <div class="wheel-stage">
+        <div class="wheel-pointer"></div>
+        <canvas id="wheelCanvas" width="360" height="360"></canvas>
+      </div>
+      <button class="btn-secondary" id="btnAutoSpin" style="padding:10px 26px; font-size:15px;">🎲 تدوير أوتوماتيك</button>
+      <div class="picked-cards">
+        <div class="card-slot" id="slot0">كرت 1: ؟</div>
+        <div class="card-slot" id="slot1">كرت 2: ؟</div>
+      </div>
+      <div id="wheelStatus" style="font-size:14px; font-weight:800; color:var(--accent); min-height:20px;"></div>
+    </div>
+  </section>
+
+  <section id="gameScreen" class="screen">
+    <canvas id="gameCanvas"></canvas>
+    <div class="game-hud">
+      <div style="display:flex; gap:5px;">
+        <button class="hud-util-btn" id="btnBackMenu" title="القائمة">🏠</button>
+        <button class="hud-util-btn" id="btnCamMode" title="الكاميرا">🎥 ذكي</button>
+      </div>
+      <div class="team-hud left">
+        <div class="t-names" id="t0Names" style="color:#00e5ff;">الفريق الأزرق</div>
+        <div class="power-bar" id="t0PowerBar"></div>
+      </div>
+      <div class="score-board">
+        <div class="score-num" id="score0" style="color:#00e5ff;">0</div>
+        <div class="score-target" id="scoreTarget">الفوز: 8</div>
+        <div class="score-num" id="score1" style="color:#ffc400;">0</div>
+      </div>
+      <div class="team-hud right">
+        <div class="t-names" id="t1Names" style="color:#ffc400;">الفريق الذهبي</div>
+        <div class="power-bar" id="t1PowerBar"></div>
+      </div>
+      <button class="hud-util-btn" id="btnMuteGame" title="الصوت">🔊</button>
+    </div>
+
+    <div class="rotate-hint" id="rotateHint"><span>📱 أدر الهاتف بالعرض لملعب أكبر ✕</span></div>
+
+    <div class="banner-overlay">
+      <div class="banner-text" id="bannerText"></div>
+      <div class="game-over-box" id="gameOverBox">
+        <h2 id="winnerTitle">🏆 الفائز</h2>
+        <div id="winnerNames" style="font-size:14px; color:#cbd5e1; margin-bottom:6px;"></div>
+        <div id="finalScoreText" style="font-size:22px; font-weight:900; margin-bottom:16px;">8 - 5</div>
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+          <button class="btn-primary" id="btnPlayAgain" style="padding:10px 18px; font-size:15px;">🎡 مباراة جديدة</button>
+          <button class="btn-secondary" id="btnGameMenu" style="padding:10px 18px; font-size:15px;">🏠 الرئيسية</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-power-bar" id="bottomPowerBar"></div>
+    <div class="touch-controls" id="touchControls">
+      <div class="ctrl-group">
+        <button class="ctrl-btn" id="btnLeft">◀<span class="lbl">يسار</span></button>
+        <button class="ctrl-btn" id="btnRight">▶<span class="lbl">يمين</span></button>
+      </div>
+      <div class="ctrl-group">
+        <button class="ctrl-btn jump-btn" id="btnJump">▲<span class="lbl">قفز</span></button>
+        <button class="ctrl-btn shoot-btn" id="btnShoot">
+          <div class="shoot-fill" id="shootChargeFill"></div>
+          <span>⚡</span><span class="lbl" id="shootChargeLbl">شووت</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <div class="modal-backdrop" id="instModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>📖 تعليمات وقوانين TALL BALL 2 VS 2</h2>
+        <button class="icon-btn" id="btnCloseInst">✕ إغلاق</button>
+      </div>
+      <ul class="inst-list">
+        <li><span class="inst-badge">فكرة اللعبة (2 ضد 2)</span> ملعب مضاعف المساحة (ضعف الطول) مقسوم بشبكة في المنتصف، يلعب فيه فريقان: لاعبان في كل نصف ملعب!</li>
+        <li><span class="inst-badge">تجميع الفِرق</span> يدعم اللعب فردياً (أنت + كمبيوتر ضد 2 كمبيوتر)، أو عبر PeerJS (2 معاً أو ضد بعضهما + كمبيوتر، أو 3 + كمبيوتر، أو 4 لاعبين حقيقيين) مع تبديل الفِرق قبل المباراة.</li>
+        <li><span class="inst-badge">قانون النقطة</span> لمسة أرض مزدوجة مباشرة تخسر النقطة. لمس الشبكة أو الحوائط بعد اللمسة الأولى يمنح فرصة لمسة أرض واحدة إضافية.</li>
+        <li><span class="inst-badge">الفوز والتمديد</span> الفوز من <strong>8 نقاط</strong>، وعند التعادل <strong>7 - 7</strong> يمتد الحسم إلى <strong>9 نقاط</strong>.</li>
+        <li><span class="inst-badge">الكروت الخارقة</span> يدير كل لاعب عجلة القوى <strong>مرتين</strong> ليحصل على قوتين (مجموع 4 كروت قوى لكل فريق) وتستخدم أسفل الشاشة أو بأرقام 1 و2.</li>
+      </ul>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  function drawRoundRectPath(c, x, y, w, h, r) {
+    const rr = Math.min(r || 0, Math.abs(w) / 2, Math.abs(h) / 2);
+    c.beginPath(); c.moveTo(x + rr, y);
+    c.arcTo(x + w, y, x + w, y + h, rr); c.arcTo(x + w, y + h, x, y + h, rr);
+    c.arcTo(x, y + h, x, y, rr); c.arcTo(x, y, x + w, y, rr); c.closePath();
+  }
+
+  // AUDIO
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audioCtx = null, masterGain = null, isMuted = false, audioUnlocked = false;
+  const sfxLastPlayed = {};
+  function canPlaySfx(k, gap) { const n = performance.now(); if (n - (sfxLastPlayed[k] || 0) < gap) return false; sfxLastPlayed[k] = n; return true; }
+  function initAudio() {
+    if (!AudioCtx) return null;
+    if (!audioCtx) {
+      audioCtx = new AudioCtx();
+      const comp = audioCtx.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 6;
+      masterGain = audioCtx.createGain(); masterGain.gain.value = isMuted ? 0 : 0.85;
+      comp.connect(masterGain); masterGain.connect(audioCtx.destination); audioCtx._comp = comp;
+      const sc = Math.floor(audioCtx.sampleRate * 0.12), buf = audioCtx.createBuffer(1, sc, audioCtx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < sc; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sc * 0.35));
+      audioCtx._noiseBuf = buf;
+    }
+    return audioCtx;
+  }
+  function unlockAudio() {
+    const ctxA = initAudio(); if (!ctxA) return;
+    if (ctxA.state === 'suspended') ctxA.resume().catch(() => {});
+    if (!audioUnlocked) { try { const s = ctxA.createBufferSource(); s.buffer = ctxA.createBuffer(1, 1, 22050); s.connect(ctxA.destination); s.start(0); audioUnlocked = true; } catch {} }
+  }
+  ['touchstart', 'pointerdown', 'mousedown', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { capture: true, passive: true }));
+  function playTone(freq, type, dur, vol = 0.28, slideTo = null) {
+    if (isMuted) return; const ctxA = initAudio(); if (!ctxA) return;
+    if (ctxA.state === 'suspended') ctxA.resume().catch(() => {});
+    const now = ctxA.currentTime, osc = ctxA.createOscillator(), g = ctxA.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(Math.max(25, freq), now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(25, slideTo), now + dur);
+    g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(vol, now + 0.008); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g); g.connect(ctxA._comp || ctxA.destination); osc.start(now); osc.stop(now + dur + 0.01);
+  }
+  function playNoiseHit(dur = 0.08, vol = 0.25, ff = 900) {
+    if (isMuted) return; const ctxA = initAudio(); if (!ctxA || !ctxA._noiseBuf) return;
+    const src = ctxA.createBufferSource(); src.buffer = ctxA._noiseBuf;
+    const fl = ctxA.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = ff;
+    const g = ctxA.createGain(); g.gain.value = vol;
+    src.connect(fl); fl.connect(g); g.connect(ctxA._comp || ctxA.destination); src.start(0, 0, Math.min(0.12, dur));
+  }
+  const SFX = {
+    click: () => playTone(660, 'sine', 0.07, 0.22, 920),
+    tick: () => { if (canPlaySfx('tick', 28)) playTone(980, 'triangle', 0.035, 0.16, 480); },
+    jump: () => { if (canPlaySfx('jump', 80)) playTone(250, 'sine', 0.15, 0.24, 590); },
+    kick: (grade = 1) => {
+      if (!canPlaySfx('kick', 55)) return;
+      playTone(grade === 3 ? 220 : grade === 2 ? 185 : 155, 'triangle', 0.14, 0.4, 50);
+      playNoiseHit(0.07, 0.26 + grade * 0.08, 750 + grade * 300);
+      playTone(420 * (0.7 + grade * 0.25), 'sine', 0.09, 0.16, 200);
+    },
+    bounceFloor: () => { if (canPlaySfx('bf', 55)) { playTone(340, 'sine', 0.09, 0.26, 150); playNoiseHit(0.04, 0.14, 1100); } },
+    bounceWall:  () => { if (canPlaySfx('bw', 55)) { playTone(210, 'triangle', 0.08, 0.2, 95); playNoiseHit(0.05, 0.15, 650); } },
+    bounceNet:   () => { if (canPlaySfx('bn', 60)) playTone(270, 'sawtooth', 0.09, 0.14, 130); },
+    power: () => { playTone(440, 'sine', 0.15, 0.26, 880); setTimeout(() => playTone(660, 'triangle', 0.2, 0.26, 1240), 65); },
+    point: () => { playTone(523, 'triangle', 0.13, 0.28); setTimeout(() => playTone(659, 'triangle', 0.15, 0.28), 85); setTimeout(() => playTone(784, 'triangle', 0.26, 0.3), 170); },
+    wheelWin: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, 'sine', 0.16, 0.25), i * 70)),
+    victory:  () => [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, 'triangle', 0.28, 0.3), i * 105)),
+  };
+  function toggleMute() {
+    unlockAudio(); isMuted = !isMuted;
+    if (masterGain) masterGain.gain.value = isMuted ? 0 : 0.85;
+    document.getElementById('btnMuteTop').textContent = isMuted ? '🔇 صامت' : '🔊 الصوت';
+    document.getElementById('btnMuteGame').textContent = isMuted ? '🔇' : '🔊';
+    if (!isMuted) SFX.click();
+  }
+
+  // CONSTANTS & 6 BOOTS
+  const config = { name: 'البطل', boot: 0, court: 0, ball: 0, net: 0, speed: 'normal' };
+  const BOOT_STYLES = [
+    { name: 'كلاسيك أسود', shape: 'classic', upperTop: '#3f3f46', upperMid: '#18181b', upperBot: '#09090b', heel: '#27272a', stripe: '#f8fafc', stripeEdge: '#cbd5e1', sole: '#111827', soleChrome: '#94a3b8', laces: '#f8fafc', collar: '#18181b', accent: '#eab308' },
+    { name: 'أبيض ذهبي',   shape: 'royal',   upperTop: '#ffffff', upperMid: '#f1f5f9', upperBot: '#cbd5e1', heel: '#d4af37', stripe: '#b45309', stripeEdge: '#fef08a', sole: '#1e293b', soleChrome: '#f59e0b', laces: '#ffffff', collar: '#e2e8f0', accent: '#d97706' },
+    { name: 'أحمر قرمزي',  shape: 'aero',    upperTop: '#ef4444', upperMid: '#b91c1c', upperBot: '#7f1d1d', heel: '#18181b', stripe: '#f8fafc', stripeEdge: '#fca5a5', sole: '#0f172a', soleChrome: '#cbd5e1', laces: '#18181b', collar: '#18181b', accent: '#f87171' },
+    { name: 'سماوي نيون',  shape: 'sock',    upperTop: '#22d3ee', upperMid: '#0284c7', upperBot: '#0c4a6e', heel: '#0f172a', stripe: '#e0f2fe', stripeEdge: '#00e5ff', sole: '#090d16', soleChrome: '#38bdf8', laces: '#00e5ff', collar: '#0f172a', accent: '#67e8f9' },
+    { name: 'أخضر زمردي', shape: 'predator',upperTop: '#34d399', upperMid: '#059669', upperBot: '#064e3b', heel: '#111827', stripe: '#bef264', stripeEdge: '#14532d', sole: '#052e16', soleChrome: '#a3e635', laces: '#ecfccb', collar: '#064e3b', accent: '#a3e635' },
+    { name: 'بنفسجي ملكي', shape: 'laceless',upperTop: '#c084fc', upperMid: '#7e22ce', upperBot: '#3b0764', heel: '#1e1b4b', stripe: '#fde047', stripeEdge: '#e9d5ff', sole: '#1e1b4b', soleChrome: '#facc15', laces: '#facc15', collar: '#312e81', accent: '#fde047' },
+  ];
+  const COURT_STYLES = [
+    { type: 'grass',  sky1: '#070e1d', sky2: '#13223f', floor1: '#15803d', floor2: '#0f4c28', line: 'rgba(248,250,252,0.90)', glass: 'rgba(186,230,253,0.13)', frame: '#1e293b' },
+    { type: 'wood',   sky1: '#171219', sky2: '#2e2124', floor1: '#b86f2c', floor2: '#713f12', line: 'rgba(255,255,255,0.88)', glass: 'rgba(226,232,240,0.13)', frame: '#334155' },
+    { type: 'street', sky1: '#1c1917', sky2: '#432818', floor1: '#334155', floor2: '#1e293b', line: 'rgba(254,240,138,0.82)', glass: 'rgba(148,163,184,0.14)', frame: '#475569' },
+  ];
+  const BALL_STYLES = [
+    { type: 'padel',  main: '#d9f99d', shade: '#84cc16', seam: '#ffffff' },
+    { type: 'soccer', main: '#f8fafc', shade: '#94a3b8', seam: '#1e293b' },
+    { type: 'street', main: '#ea580c', shade: '#7c2d12', seam: '#1c1917' },
+  ];
+  const NET_STYLES = [
+    { post: '#1e293b', postShine: '#64748b', mesh: 'rgba(15,23,42,0.82)',    tape: '#f8fafc', tapeEdge: '#cbd5e1', type: 'fabric' },
+    { post: '#cbd5e1', postShine: '#ffffff', mesh: 'rgba(248,250,252,0.78)', tape: '#ffffff', tapeEdge: '#94a3b8', type: 'fabric' },
+    { post: '#475569', postShine: '#94a3b8', mesh: 'rgba(203,213,225,0.75)', tape: '#facc15', tapeEdge: '#1e293b', type: 'chain' },
+  ];
+  const POWER_CARDS = [
+    { id: 'raiseNet',  icon: '🧱', name: 'رفع الشبكة',   desc: '3ث',  color: '#ef4444' },
+    { id: 'speed',     icon: '⚡', name: 'سرعة البرق',   desc: '3ث',  color: '#00e5ff' },
+    { id: 'invis',     icon: '👻', name: 'إخفاء الكرة',  desc: '3ث',  color: '#a855f7' },
+    { id: 'powerShot', icon: '🔥', name: 'شووت صاروخي',  desc: 'مرة', color: '#f97316' },
+    { id: 'split',     icon: '⚽', name: 'انقسام الكرة', desc: '3ث',  color: '#10b981' },
+    { id: 'highJump',  icon: '🚀', name: 'قفزة عملاقة',  desc: 'مرة', color: '#eab308' },
+    { id: 'slowBall',  icon: '❄️', name: 'إبطاء الكرة',  desc: '3ث',  color: '#06b6d4' },
+    { id: 'heavyDrop', icon: '☄️', name: 'سقوط سريع',    desc: '3ث',  color: '#e11d48' },
+  ];
+
+  // DOUBLED COURT (3760px wide)
+  const WORLD_W = 3760, WORLD_H = 770, WALL_L = 36, WALL_R = WORLD_W - 36, CEIL_Y = 26, GROUND_Y = 680;
+  const NET_X = WORLD_W / 2, NET_W = 18, NET_H = 182, BALL_R = 24, BOOT_SCALE = 1.24, BOOT_CAPSULE_R = 36;
+  const BOOT_Y_REST = GROUND_Y - (BOOT_CAPSULE_R + 2);
+  const SLOT_SPAWN_X = [340, 1280, 2480, 3420];
+  const SLOT_ROLES = ['دفاع يسار', 'هجوم يسار', 'هجوم يمين', 'دفاع يمين'];
+  const BALL_GRAV = 2950, FLOOR_RESTITUTION = 0.6, WALL_RESTITUTION = 0.99;
+  const PLAYER_SPEED_LEVELS = { slow: 0.72, normal: 0.78, fast: 0.86 };
+  const BALL_SPEED_LEVELS   = { slow: 0.52, normal: 0.62, fast: 0.74 };
+  const SPINS_PER_PLAYER = 2;
+
+  // SCREENS & MENU
+  const screens = { menu: document.getElementById('menuScreen'), lobby: document.getElementById('lobbyScreen'), wheel: document.getElementById('wheelScreen'), game: document.getElementById('gameScreen') };
+  let currentScreen = 'menu';
+  function showScreen(id) {
+    currentScreen = id;
+    Object.values(screens).forEach(s => s.classList.remove('active'));
+    screens[id].classList.add('active');
+    document.getElementById('topBar').style.display = id === 'game' ? 'none' : 'flex';
+    document.getElementById('btnMenuTop').style.display = id === 'menu' ? 'none' : 'inline-flex';
+  }
+  document.getElementById('playerNameInput').addEventListener('input', e => { config.name = e.target.value; });
+  document.querySelectorAll('.pill[data-opt]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      unlockAudio(); SFX.click();
+      const opt = btn.dataset.opt;
+      config[opt] = opt === 'speed' ? btn.dataset.val : Number(btn.dataset.val);
+      document.querySelectorAll(`.pill[data-opt="${opt}"]`).forEach(p => p.classList.remove('selected'));
+      btn.classList.add('selected'); btn.blur();
+    });
+  });
+  document.getElementById('btnInst').addEventListener('click', () => { unlockAudio(); SFX.click(); document.getElementById('instModal').classList.add('open'); });
+  document.getElementById('btnCloseInst').addEventListener('click', () => { unlockAudio(); SFX.click(); document.getElementById('instModal').classList.remove('open'); });
+  document.getElementById('instModal').addEventListener('click', e => { if (e.target === e.currentTarget) { unlockAudio(); SFX.click(); e.currentTarget.classList.remove('open'); } });
+  document.getElementById('btnMuteTop').addEventListener('click', toggleMute);
+  document.getElementById('btnMuteGame').addEventListener('click', toggleMute);
+  document.getElementById('rotateHint').addEventListener('click', () => document.getElementById('rotateHint').classList.add('dismissed'));
+
+  // 4-SLOT ROSTER + PEERJS STAR TOPOLOGY (1-4 HUMANS)
+  let mode = 'single'; // 'single' | 'host' | 'guest'
+  let isOnlineLobby = false;
+  let peer = null, guestConn = null;
+  const hostConns = new Map();
+  let myRoomCode = '', mySlot = 0, selectedSwapSlot = null;
+  let roster = [];
+
+  function shuffleAICards(count = SPINS_PER_PLAYER) {
+    const a = POWER_CARDS.map(c => c.id);
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a.slice(0, count);
+  }
+  function createDefaultRoster() {
+    const n = config.name.trim() || 'البطل';
+    return [
+      { slot: 0, team: 0, isHuman: true,  peerId: 'HOST', name: n,          boot: config.boot,           ready: false, cards: [] },
+      { slot: 1, team: 0, isHuman: false, peerId: null,   name: 'رفيق آلي', boot: (config.boot + 2) % 6, ready: true,  cards: [] },
+      { slot: 2, team: 1, isHuman: false, peerId: null,   name: 'منافس 1',  boot: (config.boot + 1) % 6, ready: true,  cards: [] },
+      { slot: 3, team: 1, isHuman: false, peerId: null,   name: 'منافس 2',  boot: (config.boot + 3) % 6, ready: true,  cards: [] },
+    ];
+  }
+  function destroyPeer() {
+    hostConns.forEach(c => { try { c.close(); } catch {} }); hostConns.clear();
+    if (guestConn) { try { guestConn.close(); } catch {} guestConn = null; }
+    if (peer) { try { peer.destroy(); } catch {} peer = null; }
+  }
+  function broadcastHost(msg) {
+    hostConns.forEach(c => { if (c.open) try { c.send(msg); } catch {} });
+  }
+  function broadcastRoster() {
+    const settings = { court: config.court, ball: config.ball, net: config.net, speed: config.speed };
+    hostConns.forEach((c, pid) => {
+      if (c.open) {
+        const assignedSlot = roster.find(r => r.peerId === pid)?.slot;
+        try { c.send({ type: 'roster', slots: roster, settings, assignedSlot }); } catch {}
+      }
+    });
+  }
+  function renderLobbyUI() {
+    const canManage = !isOnlineLobby || mode === 'host';
+    const hc = roster.filter(r => r.isHuman).length;
+    document.getElementById('lobbyTitle').textContent = isOnlineLobby ? '🌐 صالة اللعب الجماعي PeerJS (2 ضد 2)' : '🤖 تشكيل الفرق (فردي + كمبيوتر)';
+    document.getElementById('onlineRoomBox').style.display = isOnlineLobby ? 'block' : 'none';
+    document.getElementById('hostCodeArea').style.display = mode !== 'guest' ? 'block' : 'none';
+    document.getElementById('joinBoxArea').style.display = (mode !== 'guest' && hc === 1) ? 'block' : 'none';
+    document.getElementById('btnStartLobby').style.display = canManage ? 'flex' : 'none';
+    document.getElementById('lobbyCounts').textContent = `👤 اللاعبون: ${hc} | 🤖 كمبيوتر: ${4 - hc}`;
+    document.getElementById('lobbyHelp').textContent = canManage
+      ? 'اختر أي لاعبين للتبديل بينهما وتجميع الفِرق حسب رغبتك (كل فريق = لاعبان، ولكل لاعب قوتان)'
+      : 'اضغط على أي خانة كمبيوتر للانضمام إليها — بانتظار المضيف لبدء المباراة';
+
+    const t0El = document.getElementById('team0Slots'), t1El = document.getElementById('team1Slots');
+    t0El.innerHTML = ''; t1El.innerHTML = '';
+    roster.forEach(r => {
+      const card = document.createElement('div');
+      const isMe = r.slot === mySlot, isSel = selectedSwapSlot === r.slot;
+      card.className = `slot-card ${isSel ? 'selected-swap' : ''} ${isMe ? 'is-me' : ''}`;
+      const st = BOOT_STYLES[r.boot] || BOOT_STYLES[0];
+      card.innerHTML = `
+        <div class="slot-meta">
+          <div class="slot-name" style="color:${r.team === 0 ? '#67e8f9' : '#fde047'}">${r.isHuman ? '👤' : '🤖'} ${r.name} ${isMe ? '(أنت)' : ''}</div>
+          <div class="slot-role">${SLOT_ROLES[r.slot]} · 👟 ${st.name}</div>
+        </div>
+        <div class="slot-actions"></div>
+      `;
+      const act = card.querySelector('.slot-actions');
+      if (canManage && !r.isHuman) {
+        const bBtn = document.createElement('button'); bBtn.className = 'mini-btn'; bBtn.textContent = '👟';
+        bBtn.onclick = e => { e.stopPropagation(); unlockAudio(); SFX.click(); r.boot = (r.boot + 1) % BOOT_STYLES.length; if (isOnlineLobby && mode === 'host') broadcastRoster(); renderLobbyUI(); };
+        act.appendChild(bBtn);
+      }
+      if (canManage) {
+        const sBtn = document.createElement('button'); sBtn.className = 'mini-btn';
+        sBtn.textContent = isSel ? 'إلغاء' : selectedSwapSlot !== null ? 'ضع هنا' : 'تبديل';
+        act.appendChild(sBtn);
+      } else if (mode === 'guest' && !r.isHuman) {
+        const jBtn = document.createElement('button'); jBtn.className = 'mini-btn'; jBtn.textContent = 'انضم هنا';
+        act.appendChild(jBtn);
+      }
+      card.onclick = () => {
+        unlockAudio(); SFX.click();
+        if (canManage) {
+          if (selectedSwapSlot === null) selectedSwapSlot = r.slot;
+          else if (selectedSwapSlot === r.slot) selectedSwapSlot = null;
+          else {
+            const a = selectedSwapSlot, b = r.slot;
+            const itemA = { ...roster[a], slot: b, team: b < 2 ? 0 : 1 };
+            const itemB = { ...roster[b], slot: a, team: a < 2 ? 0 : 1 };
+            roster[b] = itemA; roster[a] = itemB;
+            mySlot = roster.find(x => x.peerId === 'HOST')?.slot ?? mySlot;
+            selectedSwapSlot = null;
+            if (isOnlineLobby && mode === 'host') broadcastRoster();
+          }
+          renderLobbyUI();
+        } else if (mode === 'guest' && !r.isHuman && guestConn && guestConn.open) {
+          guestConn.send({ type: 'requestMove', targetSlot: r.slot });
+        }
+      };
+      (r.team === 0 ? t0El : t1El).appendChild(card);
+    });
+  }
+
+  function genRoomCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = 'TB';
+    for (let i = 0; i < 4; i++) s += chars[Math.floor(Math.random() * chars.length)];
+    return s;
+  }
+
+  function checkAllHumansReady() {
+    const humans = roster.filter(r => r.isHuman), readyCount = humans.filter(r => r.ready).length;
+    if (readyCount === humans.length) {
+      roster.forEach(r => { if (!r.isHuman) { r.ready = true; r.cards = shuffleAICards(); } });
+      const settings = { court: config.court, ball: config.ball, net: config.net, speed: config.speed };
+      broadcastHost({ type: 'beginMatch', slots: roster, settings });
+      beginMatch();
+    } else {
+      document.getElementById('wheelStatus').textContent = `بانتظار بقية اللاعبين (${readyCount}/${humans.length} جاهزون)...`;
+      broadcastHost({ type: 'wheelProgress', readyCount, totalHumans: humans.length });
+    }
+  }
+
+  function initPeerHost() {
+    destroyPeer();
+    myRoomCode = genRoomCode(); mode = 'host'; mySlot = 0; selectedSwapSlot = null;
+    roster = createDefaultRoster();
+    document.getElementById('myRoomCode').textContent = myRoomCode;
+    document.getElementById('lobbyStatus').textContent = 'جاري الاتصال بسيرفر PeerJS...';
+    renderLobbyUI();
+
+    peer = new Peer('tallball2v2-' + myRoomCode, { debug: 0 });
+    peer.on('open', () => { document.getElementById('lobbyStatus').textContent = 'الغرفة جاهزة! بانتظار دخول الأصدقاء (حتى 4 لاعبين)...'; });
+    peer.on('connection', c => {
+      hostConns.set(c.peer, c);
+      c.on('data', data => {
+        if (!data || !data.type) return;
+        if (data.type === 'hello') {
+          const preferOrder = [2, 1, 3, 0];
+          const openIdx = preferOrder.find(idx => !roster[idx].isHuman);
+          if (openIdx === undefined) { try { c.send({ type: 'roomFull' }); } catch {} setTimeout(() => { try { c.close(); } catch {} }, 150); return; }
+          roster[openIdx] = { slot: openIdx, team: openIdx < 2 ? 0 : 1, isHuman: true, peerId: c.peer, name: data.name || `لاعب ${openIdx + 1}`, boot: data.boot ?? 1, ready: false, cards: [] };
+          SFX.power();
+          document.getElementById('lobbyStatus').textContent = `متصل (${roster.filter(r => r.isHuman).length}/4 لاعبين) — يمكنك تبديل الفِرق!`;
+          broadcastRoster(); renderLobbyUI();
+        } else if (data.type === 'requestMove') {
+          const fromIdx = roster.findIndex(r => r.peerId === c.peer), toIdx = data.targetSlot;
+          if (fromIdx === -1 || toIdx < 0 || toIdx > 3 || roster[toIdx].isHuman) return;
+          const moving = { ...roster[fromIdx], slot: toIdx, team: toIdx < 2 ? 0 : 1 };
+          const bot = { ...roster[toIdx], slot: fromIdx, team: fromIdx < 2 ? 0 : 1 };
+          roster[toIdx] = moving; roster[fromIdx] = bot;
+          broadcastRoster(); renderLobbyUI();
+        } else if (data.type === 'cards') {
+          const r = roster.find(x => x.peerId === c.peer);
+          if (r) { r.ready = true; r.cards = (data.cards || []).slice(0, 2); checkAllHumansReady(); }
+        } else if (data.type === 'input') {
+          const slot = roster.find(r => r.peerId === c.peer)?.slot;
+          if (slot === undefined) return;
+          if (data.input) remoteInputs[slot] = data.input;
+          if (data.useCard !== undefined && data.useCard !== null) activatePowerCard(slot, data.useCard);
+        }
+      });
+      c.on('close', () => {
+        hostConns.delete(c.peer);
+        roster.forEach(r => { if (r.peerId === c.peer) { r.isHuman = false; r.peerId = null; r.name = r.team === 0 ? 'رفيق آلي' : `منافس ${r.slot}`; r.ready = true; r.cards = []; } });
+        document.getElementById('lobbyStatus').textContent = `متصل (${roster.filter(r => r.isHuman).length}/4 لاعبين)`;
+        broadcastRoster();
+        if (currentScreen === 'lobby') renderLobbyUI();
+      });
+    });
+    peer.on('error', err => { document.getElementById('lobbyStatus').textContent = 'خطأ اتصال: ' + (err.type || err.message); });
+  }
+
+  function joinPeerRoom() {
+    unlockAudio(); SFX.click();
+    const raw = document.getElementById('joinCodeInput').value.trim().toUpperCase();
+    if (!raw) return;
+    destroyPeer(); mode = 'guest';
+    document.getElementById('lobbyStatus').textContent = `جاري الاتصال بالغرفة ${raw}...`;
+    peer = new Peer({ debug: 0 });
+    peer.on('open', () => {
+      guestConn = peer.connect('tallball2v2-' + raw, { reliable: true });
+      guestConn.on('open', () => {
+        SFX.power();
+        document.getElementById('lobbyStatus').textContent = 'تم الانضمام! بانتظار المضيف لبدء المباراة...';
+        guestConn.send({ type: 'hello', name: config.name.trim() || 'البطل', boot: config.boot });
+        renderLobbyUI();
+      });
+      guestConn.on('data', data => {
+        if (!data || !data.type) return;
+        if (data.type === 'roomFull') { document.getElementById('lobbyStatus').textContent = 'الغرفة ممتلئة (4/4)!'; destroyPeer(); mode = 'host'; renderLobbyUI(); return; }
+        if (data.type === 'roster') {
+          roster = data.slots; if (data.assignedSlot !== undefined) mySlot = data.assignedSlot;
+          Object.assign(config, data.settings); renderLobbyUI();
+        } else if (data.type === 'startWheel') {
+          roster = data.slots; const m = roster.find(r => r.peerId === peer.id); if (m) mySlot = m.slot;
+          Object.assign(config, data.settings); startWheelPhase();
+        } else if (data.type === 'wheelProgress') {
+          document.getElementById('wheelStatus').textContent = `بانتظار بقية اللاعبين (${data.readyCount}/${data.totalHumans} جاهزون)...`;
+        } else if (data.type === 'beginMatch') {
+          roster = data.slots; Object.assign(config, data.settings); beginMatch();
+        } else if (data.type === 'rematch') {
+          roster = data.slots; startWheelPhase();
+        } else if (data.type === 'state' && mode === 'guest') {
+          applyGuestState(data.state);
+        } else if (data.type === 'sfx' && mode === 'guest') {
+          if (SFX[data.sfxName]) SFX[data.sfxName](data.arg);
+        }
+      });
+      guestConn.on('close', () => { if (gameRunning || currentScreen === 'wheel' || currentScreen === 'lobby') returnToMainMenu(); });
+    });
+    peer.on('error', err => { document.getElementById('lobbyStatus').textContent = 'فشل الاتصال: ' + (err.type || err.message); });
+  }
+
+  document.getElementById('btnCopyCode').addEventListener('click', () => { SFX.click(); navigator.clipboard?.writeText(myRoomCode); document.getElementById('lobbyStatus').textContent = 'تم نسخ الكود: ' + myRoomCode; });
+  document.getElementById('btnNewCode').addEventListener('click', () => { SFX.click(); initPeerHost(); });
+  document.getElementById('btnJoinRoom').addEventListener('click', joinPeerRoom);
+
+  document.getElementById('btnSingle').addEventListener('click', () => {
+    unlockAudio(); SFX.click(); destroyPeer();
+    mode = 'single'; isOnlineLobby = false; mySlot = 0; selectedSwapSlot = null;
+    roster = createDefaultRoster();
+    document.getElementById('lobbyStatus').textContent = '';
+    renderLobbyUI(); showScreen('lobby');
+  });
+  document.getElementById('btnOnline').addEventListener('click', () => {
+    unlockAudio(); SFX.click(); isOnlineLobby = true;
+    showScreen('lobby'); initPeerHost();
+  });
+  document.getElementById('btnStartLobby').addEventListener('click', () => {
+    unlockAudio(); SFX.click();
+    roster.forEach(r => { r.ready = !r.isHuman; r.cards = []; });
+    if (isOnlineLobby && mode === 'host') {
+      broadcastHost({ type: 'startWheel', slots: roster, settings: { court: config.court, ball: config.ball, net: config.net, speed: config.speed } });
+    }
+    startWheelPhase();
+  });
+
+  function returnToMainMenu() {
+    unlockAudio(); SFX.click(); gameRunning = false; clearAllInputs();
+    if (gameRafId) cancelAnimationFrame(gameRafId);
+    if (wheelState.rafId) cancelAnimationFrame(wheelState.rafId); wheelState.rafId = 0;
+    destroyPeer(); mode = 'single'; isOnlineLobby = false; showScreen('menu');
+  }
+  document.getElementById('btnMenuTop').addEventListener('click', returnToMainMenu);
+  document.getElementById('btnBackMenu').addEventListener('click', returnToMainMenu);
+  document.getElementById('btnGameMenu').addEventListener('click', returnToMainMenu);
+
+  // WHEEL (2 SPINS PER PLAYER = 4 CARDS PER TEAM)
+  const wheelCanvas = document.getElementById('wheelCanvas'), wCtx = wheelCanvas.getContext('2d');
+  let myPickedCards = [];
+  function shuffleSegments() {
+    const a = POWER_CARDS.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  const wheelState = { segments: shuffleSegments(), angle: 0, vel: 0, spinning: false, friction: 0.955, dragActive: false, lastAngle: 0, lastTime: 0, velSamples: [], lastTickSector: -1, rafId: 0, lastFrameTime: 0 };
+  function drawWheel() {
+    const cx = 180, cy = 180, R = 166, n = wheelState.segments.length, slice = (Math.PI * 2) / n;
+    wCtx.clearRect(0, 0, 360, 360); wCtx.save(); wCtx.translate(cx, cy); wCtx.rotate(wheelState.angle);
+    for (let i = 0; i < n; i++) {
+      const seg = wheelState.segments[i], a0 = i * slice, a1 = a0 + slice;
+      wCtx.beginPath(); wCtx.moveTo(0, 0); wCtx.arc(0, 0, R, a0, a1); wCtx.closePath();
+      const grad = wCtx.createRadialGradient(0, 0, 20, 0, 0, R); grad.addColorStop(0, '#1e293b'); grad.addColorStop(1, seg.color);
+      wCtx.fillStyle = grad; wCtx.fill(); wCtx.lineWidth = 2.5; wCtx.strokeStyle = 'rgba(255,255,255,0.65)'; wCtx.stroke();
+      wCtx.save(); wCtx.rotate(a0 + slice / 2); wCtx.textAlign = 'right'; wCtx.fillStyle = '#fff'; wCtx.font = '900 13px Cairo, sans-serif';
+      wCtx.fillText(seg.name, R - 14, 5); wCtx.font = '20px sans-serif'; wCtx.fillText(seg.icon, R - 104, 7); wCtx.restore();
+      wCtx.beginPath(); wCtx.arc(Math.cos(a0) * (R - 4), Math.sin(a0) * (R - 4), 4.5, 0, Math.PI * 2); wCtx.fillStyle = '#fff'; wCtx.fill();
+    }
+    wCtx.beginPath(); wCtx.arc(0, 0, 28, 0, Math.PI * 2); wCtx.fillStyle = '#0f172a'; wCtx.fill(); wCtx.lineWidth = 4; wCtx.strokeStyle = '#ffc400'; wCtx.stroke();
+    wCtx.fillStyle = '#ffc400'; wCtx.font = '900 13px Cairo'; wCtx.textAlign = 'center'; wCtx.fillText('اسحب', 0, 5); wCtx.restore();
+  }
+  function updateWheelSlotsUI() {
+    for (let i = 0; i < SPINS_PER_PLAYER; i++) {
+      const slot = document.getElementById('slot' + i), cid = myPickedCards[i];
+      if (cid) { const m = POWER_CARDS.find(p => p.id === cid); slot.classList.add('filled'); slot.textContent = m ? `${m.icon} ${m.name} (${m.desc})` : ''; }
+      else { slot.classList.remove('filled'); slot.textContent = `كرت ${i + 1}: ؟`; }
+    }
+    const rem = SPINS_PER_PLAYER - myPickedCards.length;
+    document.getElementById('wheelSubtitle').textContent = rem > 0 ? `أدر العجلة باللمس أو أوتوماتيك (متبقي ${rem === 2 ? 'لفّتان' : 'لفة واحدة'} — لكل لاعب قوتان)` : 'تم اختيار قوتيك بنجاح!';
+    const ab = document.getElementById('btnAutoSpin'); ab.disabled = rem <= 0 || wheelState.spinning; ab.style.opacity = ab.disabled ? '0.45' : '1';
+  }
+  function startWheelAnimLoop() {
+    if (wheelState.rafId) cancelAnimationFrame(wheelState.rafId);
+    wheelState.lastFrameTime = performance.now();
+    const tick = now => {
+      if (currentScreen !== 'wheel') { wheelState.rafId = 0; return; }
+      const dtScale = Math.max(0.25, Math.min(2.2, (now - wheelState.lastFrameTime) / 16.67));
+      wheelState.lastFrameTime = now;
+      if (wheelState.spinning) {
+        wheelState.angle += wheelState.vel * dtScale; wheelState.vel *= Math.pow(wheelState.friction, dtScale);
+        const slice = (Math.PI * 2) / wheelState.segments.length;
+        const sector = Math.floor(((((-Math.PI / 2 - wheelState.angle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / slice);
+        if (sector !== wheelState.lastTickSector) { wheelState.lastTickSector = sector; SFX.tick(); }
+        if (Math.abs(wheelState.vel) < 0.009) {
+          wheelState.spinning = false; wheelState.vel = 0;
+          myPickedCards.push(wheelState.segments[sector].id); SFX.wheelWin(); updateWheelSlotsUI();
+          if (myPickedCards.length === SPINS_PER_PLAYER) {
+            if (mode === 'single') {
+              roster.forEach((r, idx) => { r.ready = true; r.cards = idx === mySlot ? myPickedCards.slice() : shuffleAICards(); });
+              document.getElementById('wheelStatus').textContent = 'استعد! تبدأ المباراة...';
+              setTimeout(() => beginMatch(), 450);
+            } else if (mode === 'host') {
+              roster[mySlot].ready = true; roster[mySlot].cards = myPickedCards.slice(); checkAllHumansReady();
+            } else {
+              document.getElementById('wheelStatus').textContent = 'تم الإرسال! بانتظار بقية اللاعبين...';
+              if (guestConn && guestConn.open) guestConn.send({ type: 'cards', cards: myPickedCards.slice() });
+            }
+          }
+          drawWheel(); wheelState.rafId = 0; return;
+        }
+        drawWheel(); wheelState.rafId = requestAnimationFrame(tick);
+      } else if (wheelState.dragActive) { drawWheel(); wheelState.rafId = requestAnimationFrame(tick); }
+      else wheelState.rafId = 0;
+    };
+    wheelState.rafId = requestAnimationFrame(tick);
+  }
+  function triggerSpin(v) {
+    if (wheelState.spinning || myPickedCards.length >= SPINS_PER_PLAYER) return;
+    wheelState.segments = shuffleSegments(); wheelState.spinning = true;
+    let nv = v * (0.88 + Math.random() * 0.36) + (Math.random() - 0.5) * 0.12;
+    if (Math.abs(nv) < 0.36) nv = (nv >= 0 ? 1 : -1) * (0.42 + Math.random() * 0.22);
+    wheelState.vel = nv; wheelState.friction = 0.948 + Math.random() * 0.013;
+    updateWheelSlotsUI(); startWheelAnimLoop();
+  }
+  function getWheelPtrAng(e) { const r = wheelCanvas.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); }
+  wheelCanvas.addEventListener('pointerdown', e => { if (wheelState.spinning || myPickedCards.length >= SPINS_PER_PLAYER) return; unlockAudio(); wheelState.dragActive = true; wheelState.lastAngle = getWheelPtrAng(e); wheelState.lastTime = performance.now(); wheelState.velSamples = []; startWheelAnimLoop(); });
+  window.addEventListener('pointermove', e => {
+    if (!wheelState.dragActive) return;
+    const now = performance.now(), ang = getWheelPtrAng(e); let da = ang - wheelState.lastAngle;
+    while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+    wheelState.angle += da; wheelState.velSamples.push((da / Math.max(8, now - wheelState.lastTime)) * 18);
+    if (wheelState.velSamples.length > 5) wheelState.velSamples.shift(); wheelState.lastAngle = ang; wheelState.lastTime = now;
+  });
+  const endWheelDrag = () => { if (!wheelState.dragActive) return; wheelState.dragActive = false; const avg = wheelState.velSamples.length ? wheelState.velSamples.reduce((a, b) => a + b, 0) / wheelState.velSamples.length : 0; if (Math.abs(avg) > 0.06) triggerSpin(Math.max(-0.9, Math.min(0.9, avg * 1.45))); };
+  window.addEventListener('pointerup', endWheelDrag); window.addEventListener('pointercancel', endWheelDrag);
+  document.getElementById('btnAutoSpin').addEventListener('click', e => { unlockAudio(); SFX.click(); e.currentTarget.blur(); triggerSpin((Math.random() < 0.5 ? 1 : -1) * (0.46 + Math.random() * 0.28)); });
+  function startWheelPhase() {
+    myPickedCards = []; wheelState.segments = shuffleSegments(); wheelState.angle = Math.random() * Math.PI * 2;
+    wheelState.vel = 0; wheelState.spinning = false; wheelState.dragActive = false;
+    document.getElementById('wheelStatus').textContent = ''; updateWheelSlotsUI(); showScreen('wheel'); requestAnimationFrame(drawWheel);
+  }
+  document.getElementById('btnPlayAgain').addEventListener('click', () => {
+    unlockAudio(); SFX.click();
+    roster.forEach(r => { r.ready = !r.isHuman; r.cards = []; });
+    if (mode === 'host') broadcastHost({ type: 'rematch', slots: roster });
+    startWheelPhase();
+  });
+
+  // CANVAS, TEXTURES & 6 BOOT SPRITES
+  const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d', { alpha: false });
+  let viewW = window.innerWidth, viewH = window.innerHeight, dpr = 1, cameraMode = 'smart';
+  const cam = { centerX: 1100, spanW: 2500 };
+  document.getElementById('btnCamMode').addEventListener('click', e => {
+    unlockAudio(); SFX.click(); cameraMode = cameraMode === 'smart' ? 'full' : 'smart';
+    e.currentTarget.textContent = cameraMode === 'smart' ? '🎥 ذكي' : '🎥 كامل'; e.currentTarget.blur();
+  });
+  function resizeGameCanvas() { viewW = window.innerWidth; viewH = window.innerHeight; dpr = Math.min(window.devicePixelRatio || 1, 1.5); canvas.width = Math.max(1, Math.floor(viewW * dpr)); canvas.height = Math.max(1, Math.floor(viewH * dpr)); }
+  window.addEventListener('resize', resizeGameCanvas);
+  window.addEventListener('orientationchange', () => { setTimeout(resizeGameCanvas, 60); setTimeout(resizeGameCanvas, 260); });
+
+  const PATTERNS = { ready: false, grass: null, wood: null, asphalt: null, brick: null, fence: null };
+  function ensurePatterns(tc) {
+    if (PATTERNS.ready) return; PATTERNS.ready = true;
+    const g = document.createElement('canvas'); g.width = 96; g.height = 96; const gc = g.getContext('2d');
+    for (let i = 0; i < 420; i++) { gc.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.06)' : i % 2 === 0 ? 'rgba(0,0,0,0.10)' : 'rgba(134,239,172,0.06)'; gc.fillRect((i * 47) % 96, (i * 73) % 96, 1.5, 4); }
+    PATTERNS.grass = tc.createPattern(g, 'repeat');
+    const w = document.createElement('canvas'); w.width = 180; w.height = 72; const wc = w.getContext('2d'), tones = ['#c57d36', '#b86f2a', '#ce863f', '#ad6523'];
+    for (let r = 0; r < 4; r++) { for (let c = -1; c < 2; c++) { const px = c * 90 + (r % 2) * 90, py = r * 18; wc.fillStyle = tones[(r + c + 4) % 4]; wc.fillRect(px, py, 90, 18); wc.strokeStyle = 'rgba(69,26,3,0.35)'; wc.strokeRect(px + 0.5, py + 0.5, 89, 17); } }
+    PATTERNS.wood = tc.createPattern(w, 'repeat');
+    const a = document.createElement('canvas'); a.width = 110; a.height = 110; const ac = a.getContext('2d');
+    for (let i = 0; i < 650; i++) { ac.fillStyle = i % 4 === 0 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.16)'; ac.fillRect((i * 53 + ((i * i) % 19)) % 110, (i * 79 + ((i * 7) % 23)) % 110, 2, 2); }
+    PATTERNS.asphalt = tc.createPattern(a, 'repeat');
+    const b = document.createElement('canvas'); b.width = 84; b.height = 42; const bc = b.getContext('2d'); bc.fillStyle = 'rgba(30,20,16,0.45)'; bc.fillRect(0, 0, 84, 42); bc.strokeStyle = 'rgba(255,255,255,0.06)'; bc.lineWidth = 1.5; bc.strokeRect(0, 0, 42, 21); bc.strokeRect(42, 0, 42, 21); bc.strokeRect(-21, 21, 42, 21); bc.strokeRect(21, 21, 42, 21); bc.strokeRect(63, 21, 42, 21);
+    PATTERNS.brick = tc.createPattern(b, 'repeat');
+    const f = document.createElement('canvas'); f.width = 28; f.height = 28; const fc = f.getContext('2d'); fc.strokeStyle = 'rgba(203,213,225,0.16)'; fc.lineWidth = 1.4; fc.beginPath(); fc.moveTo(0, 14); fc.lineTo(14, 0); fc.lineTo(28, 14); fc.lineTo(14, 28); fc.closePath(); fc.stroke();
+    PATTERNS.fence = tc.createPattern(f, 'repeat');
+  }
+
+  let cachedCourtIdx = -1, arenaCacheCanvas = null; const ARENA_CACHE_H = GROUND_Y + 90;
+  function buildArenaCache(courtIdx) {
+    if (!arenaCacheCanvas) { arenaCacheCanvas = document.createElement('canvas'); arenaCacheCanvas.width = WORLD_W; arenaCacheCanvas.height = ARENA_CACHE_H; }
+    const c = arenaCacheCanvas.getContext('2d'); ensurePatterns(c);
+    const theme = COURT_STYLES[courtIdx] || COURT_STYLES[0]; c.clearRect(0, 0, WORLD_W, ARENA_CACHE_H);
+    const sky = c.createLinearGradient(0, 0, 0, GROUND_Y); sky.addColorStop(0, theme.sky1); sky.addColorStop(1, theme.sky2); c.fillStyle = sky; c.fillRect(0, 0, WORLD_W, GROUND_Y);
+    const lightXs = [440, 1140, NET_X, WORLD_W - 1140, WORLD_W - 440];
+    if (theme.type === 'grass') {
+      c.fillStyle = 'rgba(15,23,42,0.72)'; c.fillRect(WALL_L, GROUND_Y - 210, WALL_R - WALL_L, 174);
+      lightXs.forEach(lx => {
+        const beam = c.createLinearGradient(lx, CEIL_Y, lx, GROUND_Y); beam.addColorStop(0, 'rgba(255,255,255,0.15)'); beam.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = beam; c.beginPath(); c.moveTo(lx - 65, CEIL_Y); c.lineTo(lx + 65, CEIL_Y); c.lineTo(lx + 320, GROUND_Y); c.lineTo(lx - 320, GROUND_Y); c.closePath(); c.fill();
+        c.fillStyle = '#0f172a'; c.fillRect(lx - 54, CEIL_Y - 4, 108, 16); c.fillStyle = '#fef9c3';
+        for (let b = -36; b <= 36; b += 18) { c.beginPath(); c.arc(lx + b, CEIL_Y + 4, 4.5, 0, Math.PI * 2); c.fill(); }
+      });
+      c.fillStyle = '#064e3b'; c.fillRect(WALL_L, GROUND_Y - 36, WALL_R - WALL_L, 36); c.strokeStyle = '#22c55e'; c.strokeRect(WALL_L, GROUND_Y - 36, WALL_R - WALL_L, 36);
+      c.fillStyle = 'rgba(255,255,255,0.75)'; c.font = '900 16px Cairo, sans-serif'; c.textAlign = 'center';
+      c.fillText('TALL BALL 2 VS 2 • GRAND DOUBLES ARENA • PADEL GRASS PRO', NET_X, GROUND_Y - 12);
+    } else if (theme.type === 'wood') {
+      c.fillStyle = 'rgba(42,24,14,0.65)'; c.fillRect(WALL_L, GROUND_Y - 185, WALL_R - WALL_L, 149);
+      lightXs.forEach(lx => {
+        const beam = c.createLinearGradient(lx, CEIL_Y, lx, GROUND_Y); beam.addColorStop(0, 'rgba(254,243,199,0.16)'); beam.addColorStop(1, 'rgba(254,243,199,0)');
+        c.fillStyle = beam; c.beginPath(); c.moveTo(lx - 52, CEIL_Y + 8); c.lineTo(lx + 52, CEIL_Y + 8); c.lineTo(lx + 280, GROUND_Y); c.lineTo(lx - 280, GROUND_Y); c.closePath(); c.fill();
+        c.fillStyle = '#fef3c7'; c.fillRect(lx - 38, CEIL_Y + 9, 76, 6);
+      });
+      c.fillStyle = '#291509'; c.fillRect(WALL_L, GROUND_Y - 36, WALL_R - WALL_L, 36); c.strokeStyle = '#f59e0b'; c.strokeRect(WALL_L, GROUND_Y - 36, WALL_R - WALL_L, 36);
+      c.fillStyle = '#fde68a'; c.font = '900 16px Cairo, sans-serif'; c.textAlign = 'center';
+      c.fillText('HARDWOOD PRO • TALL BALL 2 VS 2 • INDOOR DOUBLES', NET_X, GROUND_Y - 12);
+    } else {
+      if (PATTERNS.brick) { c.fillStyle = PATTERNS.brick; c.fillRect(WALL_L, GROUND_Y - 155, WALL_R - WALL_L, 155); }
+      if (PATTERNS.fence) { c.fillStyle = PATTERNS.fence; c.fillRect(WALL_L, CEIL_Y + 40, WALL_R - WALL_L, GROUND_Y - CEIL_Y - 195); }
+      c.fillStyle = '#27272a'; c.fillRect(WALL_L, GROUND_Y - 36, WALL_R - WALL_L, 36);
+      c.fillStyle = 'rgba(255,255,255,0.28)'; c.font = '900 18px Cairo, sans-serif'; c.textAlign = 'center';
+      c.fillText('STREET COURT • URBAN DOUBLES 2 VS 2 • TALL BALL', NET_X, GROUND_Y - 12);
+    }
+    c.fillStyle = theme.glass; c.fillRect(0, CEIL_Y, WALL_L, GROUND_Y - CEIL_Y); c.fillRect(WALL_R, CEIL_Y, WORLD_W - WALL_R, GROUND_Y - CEIL_Y);
+    c.fillStyle = theme.frame; c.fillRect(WALL_L - 8, CEIL_Y, 10, GROUND_Y - CEIL_Y); c.fillRect(WALL_R - 2, CEIL_Y, 10, GROUND_Y - CEIL_Y);
+    c.strokeStyle = 'rgba(255,255,255,0.28)'; c.lineWidth = 2.5; c.strokeRect(WALL_L, CEIL_Y, WALL_R - WALL_L, GROUND_Y - CEIL_Y);
+
+    const fl = c.createLinearGradient(0, GROUND_Y, 0, ARENA_CACHE_H); fl.addColorStop(0, theme.floor1); fl.addColorStop(1, theme.floor2);
+    c.fillStyle = fl; c.fillRect(0, GROUND_Y, WORLD_W, ARENA_CACHE_H - GROUND_Y);
+    if (theme.type === 'grass' && PATTERNS.grass) { c.fillStyle = PATTERNS.grass; c.fillRect(0, GROUND_Y, WORLD_W, ARENA_CACHE_H - GROUND_Y); }
+    if (theme.type === 'wood' && PATTERNS.wood) { c.fillStyle = PATTERNS.wood; c.fillRect(0, GROUND_Y, WORLD_W, ARENA_CACHE_H - GROUND_Y); }
+    if (theme.type === 'street' && PATTERNS.asphalt) { c.fillStyle = PATTERNS.asphalt; c.fillRect(0, GROUND_Y, WORLD_W, ARENA_CACHE_H - GROUND_Y); }
+    c.strokeStyle = theme.line; c.lineWidth = 4; c.beginPath(); c.moveTo(WALL_L, GROUND_Y + 2); c.lineTo(WALL_R, GROUND_Y + 2); c.stroke();
+    c.lineWidth = 2.6; c.beginPath();
+    c.moveTo(WALL_L + 520, GROUND_Y + 2); c.lineTo(WALL_L + 420, ARENA_CACHE_H);
+    c.moveTo(NET_X - 580, GROUND_Y + 2); c.lineTo(NET_X - 620, ARENA_CACHE_H);
+    c.moveTo(NET_X, GROUND_Y + 2); c.lineTo(NET_X, ARENA_CACHE_H);
+    c.moveTo(NET_X + 580, GROUND_Y + 2); c.lineTo(NET_X + 620, ARENA_CACHE_H);
+    c.moveTo(WALL_R - 520, GROUND_Y + 2); c.lineTo(WALL_R - 420, ARENA_CACHE_H);
+    c.stroke();
+    cachedCourtIdx = courtIdx; return arenaCacheCanvas;
+  }
+
+  const bootSpriteCache = {}, BOOT_SPRITE_OX = 64, BOOT_SPRITE_OY = 52;
+  function getBootSprite(bootIdx) {
+    if (bootSpriteCache[bootIdx]) return bootSpriteCache[bootIdx];
+    const st = BOOT_STYLES[bootIdx] || BOOT_STYLES[0], can = document.createElement('canvas');
+    can.width = 148; can.height = 116; const c = can.getContext('2d'); c.translate(BOOT_SPRITE_OX, BOOT_SPRITE_OY + 4);
+    [[-30, 26, -24], [-18, 26, -13], [12, 26, 17], [24, 26, 28], [34, 23, 37]].forEach(([xL, yT, xR]) => {
+      const sg = c.createLinearGradient(xL, yT, xR, 34); sg.addColorStop(0, '#f8fafc'); sg.addColorStop(0.5, st.soleChrome); sg.addColorStop(1, '#334155');
+      c.fillStyle = sg; c.beginPath();
+      if (st.shape === 'aero' || st.shape === 'predator') { c.moveTo(xL - 1, yT - 3); c.lineTo(xR + 1, yT - 3); c.lineTo(xR - 2.2, 35); c.lineTo(xL + 0.4, 35); }
+      else { c.moveTo(xL, yT - 3); c.lineTo(xR, yT - 3); c.lineTo(xR - 1.2, 34); c.lineTo(xL + 1.2, 34); }
+      c.closePath(); c.fill();
+    });
+    const soleG = c.createLinearGradient(-36, 16, 46, 26); soleG.addColorStop(0, st.sole); soleG.addColorStop(0.5, st.soleChrome); soleG.addColorStop(1, st.sole);
+    c.fillStyle = soleG; c.beginPath(); c.moveTo(-36, 20); c.lineTo(-34, 26); c.quadraticCurveTo(-18, 28, -4, 23); c.quadraticCurveTo(14, 28, 38, 25); c.quadraticCurveTo(47, 22, 48, 15); c.lineTo(42, 14); c.quadraticCurveTo(22, 20, -34, 19); c.closePath(); c.fill();
+    c.fillStyle = st.collar; c.beginPath();
+    if (st.shape === 'sock' || st.shape === 'laceless') { c.moveTo(-33, -14); c.quadraticCurveTo(-32, -38, -24, -40); c.quadraticCurveTo(-13, -38, -6, -26); c.lineTo(-8, -8); c.lineTo(-33, -8); }
+    else { c.moveTo(-32, -16); c.quadraticCurveTo(-29, -28, -22, -29); c.quadraticCurveTo(-12, -26, -5, -20); c.lineTo(-9, -8); c.lineTo(-32, -8); }
+    c.closePath(); c.fill();
+    const ug = c.createLinearGradient(-15, -24, 15, 24); ug.addColorStop(0, st.upperTop); ug.addColorStop(0.45, st.upperMid); ug.addColorStop(1, st.upperBot);
+    c.fillStyle = ug; c.beginPath();
+    if (st.shape === 'aero') { c.moveTo(-34, 21); c.quadraticCurveTo(-40, 4, -35, -18); c.quadraticCurveTo(-28, -24, -20, -21); c.quadraticCurveTo(-9, -16, -2, -18); c.quadraticCurveTo(14, -10, 28, -2); c.quadraticCurveTo(48, 5, 50, 14); c.quadraticCurveTo(47, 21, 36, 22); c.quadraticCurveTo(10, 23, -34, 21); }
+    else if (st.shape === 'predator') { c.moveTo(-35, 21); c.quadraticCurveTo(-40, 2, -34, -20); c.quadraticCurveTo(-27, -26, -20, -22); c.quadraticCurveTo(-10, -16, -2, -21); c.quadraticCurveTo(12, -13, 25, -6); c.quadraticCurveTo(45, 0, 47, 14); c.quadraticCurveTo(45, 22, 35, 22); c.quadraticCurveTo(10, 23, -35, 21); }
+    else { c.moveTo(-34, 21); c.quadraticCurveTo(-39, 4, -34, -18); c.quadraticCurveTo(-28, -24, -22, -21); c.quadraticCurveTo(-11, -16, -4, -19); c.quadraticCurveTo(10, -11, 24, -4); c.quadraticCurveTo(44, 3, 46, 14); c.quadraticCurveTo(45, 21, 36, 22); c.quadraticCurveTo(10, 23, -34, 21); }
+    c.closePath(); c.fill();
+    c.fillStyle = st.heel; c.beginPath(); c.moveTo(-34, 20); c.quadraticCurveTo(-38, 4, -33, -13); c.quadraticCurveTo(-22, -2, -19, 20); c.closePath(); c.fill();
+    if (st.shape === 'predator') { c.strokeStyle = st.accent; c.lineWidth = 2.4; for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(18 + k * 5.5, -2 + k * 1.4); c.quadraticCurveTo(22 + k * 5.5, 7 + k * 1.2, 20 + k * 5.5, 17); c.stroke(); } }
+    if (st.shape === 'laceless') { c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = 1.5; for (let k = -8; k < 28; k += 7) { c.beginPath(); c.moveTo(k, -8); c.lineTo(k + 12, 18); c.stroke(); } }
+    c.lineCap = 'round';
+    if (st.shape === 'sock') {
+      c.fillStyle = st.stripe; c.beginPath(); c.moveTo(-12, -6); c.lineTo(1, -6); c.lineTo(-4, 3); c.lineTo(8, 3); c.lineTo(-6, 14); c.lineTo(-2, 5); c.lineTo(-13, 5); c.closePath(); c.fill();
+    } else if (st.shape === 'aero' || st.shape === 'royal') {
+      c.strokeStyle = st.stripeEdge; c.lineWidth = 4.6; c.beginPath(); c.moveTo(-16, -6); c.lineTo(2, 5); c.lineTo(-14, 16); c.moveTo(-3, -7); c.lineTo(15, 5); c.lineTo(-1, 16); c.stroke();
+      c.strokeStyle = st.stripe; c.lineWidth = 2.8; c.beginPath(); c.moveTo(-16, -6); c.lineTo(2, 5); c.lineTo(-14, 16); c.moveTo(-3, -7); c.lineTo(15, 5); c.lineTo(-1, 16); c.stroke();
+    } else {
+      c.strokeStyle = st.stripeEdge; c.lineWidth = 4.8; c.beginPath(); c.moveTo(-14, -6); c.lineTo(-2, 16); c.moveTo(-5, -8); c.lineTo(7, 16); c.moveTo(4, -7); c.lineTo(14, 13); c.stroke();
+      c.strokeStyle = st.stripe; c.lineWidth = 3.2; c.beginPath(); c.moveTo(-14, -6); c.lineTo(-2, 16); c.moveTo(-5, -8); c.lineTo(7, 16); c.moveTo(4, -7); c.lineTo(14, 13); c.stroke();
+    }
+    if (st.shape === 'laceless') { c.fillStyle = st.accent; c.beginPath(); c.moveTo(4, -10); c.lineTo(16, -4); c.lineTo(8, 0); c.closePath(); c.fill(); }
+    else { c.strokeStyle = st.laces; c.lineWidth = 2.2; for (let i = 0; i < 4; i++) { const lx = -1 + i * 5.8, ly = -14 + i * 3.2; c.fillStyle = st.accent; c.beginPath(); c.arc(lx, ly, 1.3, 0, Math.PI * 2); c.fill(); c.beginPath(); c.moveTo(lx, ly); c.lineTo(lx + 4.5, ly - 2.6); c.stroke(); } }
+    bootSpriteCache[bootIdx] = can; return can;
+  }
+
+  const ballSpriteCache = {};
+  function getBallSprite(ballIdx, isClone) {
+    const key = `${ballIdx}_${isClone ? 1 : 0}`; if (ballSpriteCache[key]) return ballSpriteCache[key];
+    const bt = BALL_STYLES[ballIdx] || BALL_STYLES[0], sz = BALL_R * 2 + 8, can = document.createElement('canvas'); can.width = sz; can.height = sz;
+    const c = can.getContext('2d'); c.translate(sz / 2, sz / 2); c.save(); c.beginPath(); c.arc(0, 0, BALL_R, 0, Math.PI * 2); c.clip();
+    const g = c.createRadialGradient(-7, -7, 2, 0, 0, BALL_R);
+    if (isClone) { g.addColorStop(0, '#a7f3d0'); g.addColorStop(0.35, '#10b981'); g.addColorStop(1, '#065f46'); }
+    else { g.addColorStop(0, '#ffffff'); g.addColorStop(0.22, bt.main); g.addColorStop(0.82, bt.shade); g.addColorStop(1, '#090d16'); }
+    c.fillStyle = g; c.fillRect(-BALL_R, -BALL_R, BALL_R * 2, BALL_R * 2);
+    c.strokeStyle = bt.seam; c.lineWidth = 2.4;
+    c.beginPath(); c.arc(-BALL_R * 0.56, 0, BALL_R * 0.72, -1.0, 1.0); c.stroke();
+    c.beginPath(); c.arc(BALL_R * 0.56, 0, BALL_R * 0.72, Math.PI - 1.0, Math.PI + 1.0); c.stroke();
+    c.restore(); c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1.4; c.beginPath(); c.arc(0, 0, BALL_R, 0, Math.PI * 2); c.stroke();
+    ballSpriteCache[key] = can; return can;
+  }
+
+  // PHYSICS & GAME STATE (4 PLAYERS)
+  let gameRunning = false, gameRafId = 0, players = [], balls = [], particles = [], shockwaves = [];
+  let scores = [0, 0], targetScore = 8, pointResetTimer = 0, serveSide = 0, matchOver = false, shakeTime = 0, shakeMag = 0;
+  let netRaise = [0, 0], slowBallTimer = [0, 0], heavyDropTimer = [0, 0], invisTimer = 0, invisTeam = -1, splitTimer = 0;
+  let shootCharge = [0, 0, 0, 0], wasShootHold = [false, false, false, false], shotFiredThisPress = [false, false, false, false];
+  let jumpBuffer = [0, 0, 0, 0], coyoteTimer = [0, 0, 0, 0], aiRecoveryTimer = [0, 0, 0, 0];
+  let remoteInputs = {}, guestPrevScores = [0, 0], guestMatchOver = false, lastHudKey = '', lastChargePct = -1;
+
+  function emitSFX(name, arg) { if (SFX[name]) SFX[name](arg); if (mode === 'host') broadcastHost({ type: 'sfx', sfxName: name, arg }); }
+  function spawnBall(x, y, vx, vy, isClone = false) { return { x, y, vx, vy, rot: 0, bouncesL: 0, bouncesR: 0, sideTouchesL: 0, sideTouchesR: 0, bounceCooldown: 0, wallCooldown: 0, netCooldown: 0, lastShooter: -1, isClone, powerGlow: 0 }; }
+  function spawnParticles(x, y, color, count = 10) {
+    const room = 85 - particles.length; if (room <= 0) return;
+    for (let i = 0; i < Math.min(count, room); i++) { const a = Math.random() * Math.PI * 2, sp = 110 + Math.random() * 290; particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 50, life: 0.28 + Math.random() * 0.22, maxLife: 0.5, r: 2.8 + Math.random() * 4, color }); }
+  }
+  function addShockwave(x, y, color, maxR = 65) { if (shockwaves.length >= 14) shockwaves.shift(); shockwaves.push({ x, y, r: 10, maxR, color, life: 0.25, maxLife: 0.25 }); }
+  function triggerShake(mag, time = 0.14) { shakeMag = Math.max(shakeMag, mag); shakeTime = Math.max(shakeTime, time); }
+  function updateChargeMeterDOM(val) {
+    const pct = Math.round(val * 100); if (pct === lastChargePct) return; lastChargePct = pct;
+    document.getElementById('shootChargeFill').style.height = `${pct}%`;
+    document.getElementById('shootChargeLbl').textContent = val >= 0.64 ? 'قوة 3 🔥' : val >= 0.24 ? 'قوة 2 ⚡' : val > 0.02 ? 'قوة 1' : 'شووت';
+  }
+  function updateHUD(force = false) {
+    if (players.length < 4) return;
+    const key = `${mySlot}|${scores[0]}|${scores[1]}|${targetScore}|${players.map(p => p.cards.map(c => c.used ? 1 : 0).join('')).join(',')}|${netRaise.join(',')}|${invisTimer > 0 ? 1 : 0}`;
+    if (!force && key === lastHudKey) return; lastHudKey = key;
+    const t0 = players.filter(p => p.team === 0), t1 = players.filter(p => p.team === 1);
+    document.getElementById('t0Names').textContent = t0.map(p => p.name).join(' + ');
+    document.getElementById('t1Names').textContent = t1.map(p => p.name).join(' + ');
+    document.getElementById('score0').textContent = scores[0]; document.getElementById('score1').textContent = scores[1];
+    document.getElementById('scoreTarget').textContent = targetScore === 9 ? 'الحسم: 9 🔥' : 'الفوز: 8';
+    const isCardActive = (p, c) => (c.id === 'raiseNet' && netRaise[p.team] > 0) || (c.id === 'speed' && p.speedTimer > 0) || (c.id === 'invis' && invisTimer > 0 && invisTeam === p.team) || (c.id === 'powerShot' && p.superShoot) || (c.id === 'highJump' && p.superJump) || (c.id === 'slowBall' && slowBallTimer[p.team] > 0) || (c.id === 'heavyDrop' && heavyDropTimer[p.team] > 0) || (c.id === 'split' && splitTimer > 0);
+    const renderTeamBar = (teamArr, elId) => {
+      document.getElementById(elId).innerHTML = teamArr.flatMap(p => p.cards.map(c => {
+        const m = POWER_CARDS.find(x => x.id === c.id);
+        return `<div class="p-card-btn ${c.used ? 'used' : ''} ${c.used && isCardActive(p, c) ? 'active-buff' : ''}"><span>${m?.icon || ''}</span></div>`;
+      })).join('');
+    };
+    renderTeamBar(t0, 't0PowerBar'); renderTeamBar(t1, 't1PowerBar');
+    const bBar = document.getElementById('bottomPowerBar'), me = players[mySlot];
+    bBar.innerHTML = '';
+    me.cards.forEach((c, si) => {
+      const m = POWER_CARDS.find(x => x.id === c.id); if (!m) return;
+      const btn = document.createElement('button');
+      btn.className = `bottom-card-btn ${c.used ? 'used' : ''} ${c.used && isCardActive(me, c) ? 'active-buff' : ''}`;
+      btn.innerHTML = `<span class="key-hint">${si + 1}</span><span>${m.icon}</span><span class="card-txt">${m.name}</span>`;
+      btn.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); unlockAudio(); triggerCardFromUI(si); }, { passive: false });
+      btn.addEventListener('click', e => { e.preventDefault(); btn.blur(); unlockAudio(); triggerCardFromUI(si); });
+      bBar.appendChild(btn);
+    });
+  }
+  let bannerTimer = null;
+  function showBanner(msg, ms = 900) {
+    const el = document.getElementById('bannerText'); el.textContent = msg; el.style.display = msg ? 'block' : 'none';
+    if (bannerTimer) clearTimeout(bannerTimer); if (msg && ms > 0) bannerTimer = setTimeout(() => { el.style.display = 'none'; }, ms);
+  }
+  function showMatchOverModal(winTeam, s0, s1) {
+    document.getElementById('winnerTitle').textContent = `🏆 الفائز: ${winTeam === 0 ? 'الفريق الأزرق' : 'الفريق الذهبي'}`;
+    document.getElementById('winnerNames').textContent = players.filter(p => p.team === winTeam).map(p => p.name).join(' + ');
+    document.getElementById('finalScoreText').textContent = `${s0} - ${s1}`;
+    document.getElementById('btnPlayAgain').style.display = mode !== 'guest' ? 'inline-flex' : 'none';
+    document.getElementById('gameOverBox').style.display = 'block';
+  }
+  function resetPositionsForServe() {
+    players.forEach((p, i) => { p.x = SLOT_SPAWN_X[i]; p.y = BOOT_Y_REST; p.vx = 0; p.vy = 0; p.onGround = true; shootCharge[i] = 0; wasShootHold[i] = false; shotFiredThisPress[i] = false; jumpBuffer[i] = 0; coyoteTimer[i] = 0; aiRecoveryTimer[i] = 0; });
+    splitTimer = 0; balls = [spawnBall(serveSide === 0 ? 780 : WORLD_W - 780, 210, 0, 140, false)];
+    updateChargeMeterDOM(0); updateHUD(true);
+  }
+  function activatePowerCard(pIdx, slotIdx) {
+    const p = players[pIdx]; if (!p) return; const card = p.cards[slotIdx]; if (!card || card.used) return;
+    card.used = true; emitSFX('power');
+    if (card.id === 'raiseNet') netRaise[p.team] = 3.0;
+    else if (card.id === 'speed') p.speedTimer = 3.0;
+    else if (card.id === 'invis') { invisTimer = 3.0; invisTeam = p.team; }
+    else if (card.id === 'powerShot') p.superShoot = true;
+    else if (card.id === 'highJump') p.superJump = true;
+    else if (card.id === 'slowBall') slowBallTimer[p.team] = 3.0;
+    else if (card.id === 'heavyDrop') heavyDropTimer[p.team] = 3.0;
+    else if (card.id === 'split' && balls.length > 0 && balls.length < 2) {
+      const b = balls[0], cl = spawnBall(b.x, b.y, b.vx * 0.85 + (p.team === 0 ? 280 : -280), b.vy - 240, true);
+      cl.lastShooter = b.lastShooter; balls.push(cl); splitTimer = 3.0; spawnParticles(b.x, b.y, '#10b981', 14); addShockwave(b.x, b.y, '#10b981', 80);
+    }
+    updateHUD(true);
+  }
+  function triggerCardFromUI(si) {
+    if (!gameRunning || matchOver || pointResetTimer > 0) return;
+    if (mode === 'guest' && guestConn && guestConn.open) guestConn.send({ type: 'input', input: { ...localInput }, useCard: si });
+    else activatePowerCard(mySlot, si);
+  }
+
+  // MULTI-TOUCH + KEYBOARD INPUTS
+  const kbInput = { left: false, right: false, jump: false, shootHold: false }, touchInput = { left: false, right: false, jump: false, shootHold: false }, mouseInput = { left: false, right: false, jump: false, shootHold: false }, localInput = { left: false, right: false, jump: false, shootHold: false };
+  const pressedCodes = new Set(), btnLeft = document.getElementById('btnLeft'), btnRight = document.getElementById('btnRight'), btnJump = document.getElementById('btnJump'), btnShoot = document.getElementById('btnShoot');
+  function syncCombinedInput() {
+    let ch = false; const map = { left: btnLeft, right: btnRight, jump: btnJump, shootHold: btnShoot };
+    ['left', 'right', 'jump', 'shootHold'].forEach(k => {
+      const v = Boolean(kbInput[k] || touchInput[k] || mouseInput[k]);
+      if (localInput[k] !== v) { localInput[k] = v; ch = true; }
+      map[k].classList.toggle('pressed', v);
+    });
+    if (ch && mode === 'guest' && guestConn && guestConn.open) guestConn.send({ type: 'input', input: { ...localInput } });
+  }
+  function clearAllInputs() { ['left', 'right', 'jump', 'shootHold'].forEach(k => { kbInput[k] = touchInput[k] = mouseInput[k] = false; }); pressedCodes.clear(); syncCombinedInput(); }
+  function mapKeyToAction(e) {
+    const c = e.code || '', k = (e.key || '').toLowerCase();
+    if (c === 'ArrowLeft' || c === 'KeyA' || k === 'arrowleft' || k === 'a' || k === 'ش') return 'left';
+    if (c === 'ArrowRight' || c === 'KeyD' || k === 'arrowright' || k === 'd' || k === 'ي') return 'right';
+    if (c === 'ArrowUp' || c === 'KeyW' || c === 'Space' || k === 'arrowup' || k === 'w' || k === ' ' || k === 'ص') return 'jump';
+    if (['Enter', 'KeyF', 'KeyJ', 'KeyK', 'ShiftLeft', 'ShiftRight', 'KeyS', 'ArrowDown'].includes(c) || ['enter', 'f', 'j', 'k', 's', 'arrowdown', 'ب', 'ت', 'ن'].includes(k)) return 'shootHold';
+    return null;
+  }
+  window.addEventListener('keydown', e => {
+    if (!gameRunning) return; unlockAudio();
+    const act = mapKeyToAction(e);
+    if (act) { e.preventDefault(); pressedCodes.add(e.code || e.key); kbInput[act] = true; syncCombinedInput(); return; }
+    if (e.code === 'Digit1' || e.code === 'Numpad1' || e.key === '1') { e.preventDefault(); triggerCardFromUI(0); }
+    else if (e.code === 'Digit2' || e.code === 'Numpad2' || e.key === '2') { e.preventDefault(); triggerCardFromUI(1); }
+  });
+  window.addEventListener('keyup', e => {
+    if (!gameRunning) return; const act = mapKeyToAction(e);
+    if (act) { pressedCodes.delete(e.code || e.key); let held = false; pressedCodes.forEach(cd => { if (mapKeyToAction({ code: cd, key: cd }) === act) held = true; }); kbInput[act] = held; syncCombinedInput(); }
+  });
+  window.addEventListener('blur', clearAllInputs);
+  const tcEl = document.getElementById('touchControls'), ctrlButtons = [{ el: btnLeft, key: 'left' }, { el: btnRight, key: 'right' }, { el: btnJump, key: 'jump' }, { el: btnShoot, key: 'shootHold' }];
+  ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(ev => {
+    tcEl.addEventListener(ev, e => {
+      if (!gameRunning) return; e.preventDefault(); unlockAudio();
+      const next = { left: false, right: false, jump: false, shootHold: false }, rects = ctrlButtons.map(b => ({ key: b.key, rect: b.el.getBoundingClientRect() }));
+      for (let i = 0; i < e.touches.length; i++) {
+        const t = e.touches[i]; let mk = null, bd = Infinity;
+        for (const it of rects) { const r = it.rect; if (t.clientX >= r.left - 16 && t.clientX <= r.right + 16 && t.clientY >= r.top - 16 && t.clientY <= r.bottom + 16) { const d = Math.hypot(t.clientX - (r.left + r.right) / 2, t.clientY - (r.top + r.bottom) / 2); if (d < bd) { bd = d; mk = it.key; } } }
+        if (mk) next[mk] = true;
+      }
+      Object.assign(touchInput, next); syncCombinedInput();
+    }, { passive: false });
+  });
+  ctrlButtons.forEach(b => b.el.addEventListener('mousedown', e => { if (!gameRunning || e.button !== 0) return; unlockAudio(); mouseInput[b.key] = true; syncCombinedInput(); }));
+  window.addEventListener('mouseup', () => { if (mouseInput.left || mouseInput.right || mouseInput.jump || mouseInput.shootHold) { mouseInput.left = mouseInput.right = mouseInput.jump = mouseInput.shootHold = false; syncCombinedInput(); } });
+
+  // PHYSICS HELPERS
+  function onBallSavedByWallOrNet(b) { if (b.x < NET_X) { if (b.bouncesL === 1 && b.sideTouchesL < 2) b.bouncesL = 0; } else { if (b.bouncesR === 1 && b.sideTouchesR < 2) b.bouncesR = 0; } }
+  function getBootClosest(p, bx) { const dir = p.team === 0 ? 1 : -1, xA = p.x - 17 * dir, xB = p.x + 26 * dir; return { cx: Math.max(Math.min(xA, xB), Math.min(Math.max(xA, xB), bx)), cy: p.y + 1 }; }
+  function clampPlayerX(p) { if (p.team === 0) p.x = Math.max(WALL_L + 48, Math.min(NET_X - NET_W / 2 - 60, p.x)); else p.x = Math.max(NET_X + NET_W / 2 + 60, Math.min(WALL_R - 48, p.x)); }
+  function clampBallToSide(b, team) { if (b.y + BALL_R > GROUND_Y - NET_H) { if (team === 0) b.x = Math.min(b.x, NET_X - NET_W / 2 - BALL_R - 1); else b.x = Math.max(b.x, NET_X + NET_W / 2 + BALL_R + 1); } }
+  function executeBootKick(p, b, inp, isBehind) {
+    const dir = p.team === 0 ? 1 : -1, pf = (p.team === 0 && inp.right) || (p.team === 1 && inp.left), pb = (p.team === 0 && inp.left) || (p.team === 1 && inp.right);
+    p.kickTimer = 0; p.kickBack = isBehind && pf; b.lastShooter = p.team;
+    let spd = [0, 2450, 2850, 3280][p.kickGrade] || 2450;
+    if (p.superShoot) { spd *= 1.28; p.superShoot = false; b.powerGlow = 0.9; triggerShake(9, 0.2); spawnParticles(b.x, b.y, '#f97316', 18); addShockwave(b.x, b.y, '#f97316', 92); updateHUD(true); }
+    else if (p.kickGrade === 3) { b.powerGlow = 0.5; triggerShake(5, 0.12); addShockwave(b.x, b.y, '#ff2e7e', 68); }
+    let vx, vy;
+    if (p.kickBack) { const ang = (!p.onGround ? -26 : -52) * Math.PI / 180; vx = Math.cos(ang) * spd * dir; vy = Math.sin(ang) * spd; }
+    else {
+      const ncy = GROUND_Y - NET_H - BALL_R - 8;
+      let sd = !p.onGround ? (pb ? -38 : pf ? 34 : 18) : (pb ? -54 : pf ? (p.kickGrade === 3 ? -22 : -28) : (p.kickGrade === 3 ? -32 : p.kickGrade === 2 ? -36 : -40));
+      let cd = sd;
+      if (!pb) { for (let d = sd; d >= -78; d -= 3) { const r = d * Math.PI / 180, tvx = Math.cos(r) * spd * dir, tvy = Math.sin(r) * spd; if (Math.abs(tvx) < 20) { cd = d; break; } const tn = (NET_X - b.x) / tvx; if (tn <= 0 || b.y + tvy * tn + 0.5 * BALL_GRAV * tn * tn <= ncy) { cd = d; break; } cd = d; } }
+      const fr = cd * Math.PI / 180; vx = Math.cos(fr) * spd * dir; vy = Math.sin(fr) * spd;
+    }
+    b.vx = vx; b.vy = vy;
+    const { cx, cy } = getBootClosest(p, b.x), ms = BOOT_CAPSULE_R + BALL_R;
+    if (Math.hypot(b.x - cx, b.y - cy) < ms) { b.x = cx + dir * (ms + 2); clampBallToSide(b, p.team); }
+    emitSFX('kick', p.kickGrade); spawnParticles(b.x, b.y, p.kickGrade === 3 ? '#ff2e7e' : p.kickGrade === 2 ? '#ffc400' : '#00e5ff', 7 + p.kickGrade * 3);
+  }
+  function getAIInput(idx, dt) {
+    const ai = players[idx], inp = { left: false, right: false, jump: false, shootHold: false };
+    if (!ai || pointResetTimer > 0 || matchOver || balls.length === 0) return inp;
+    if (aiRecoveryTimer[idx] > 0) aiRecoveryTimer[idx] = Math.max(0, aiRecoveryTimer[idx] - dt);
+    const mate = players[idx === 0 ? 1 : idx === 1 ? 0 : idx === 2 ? 3 : 2], isLeft = ai.team === 0;
+    let tb = balls[0];
+    for (const b of balls) { if ((isLeft ? b.x < NET_X : b.x > NET_X) && (!(isLeft ? tb.x < NET_X : tb.x > NET_X) || b.y > tb.y)) tb = b; }
+    const nowSec = performance.now() * 0.001, confused = invisTimer > 0 && invisTeam !== ai.team;
+    const predX = tb.x + tb.vx * Math.max(0.02, Math.min(0.14, (GROUND_Y - tb.y) / 1950));
+    const onMySide = isLeft ? (tb.x < NET_X - 20 || (tb.x < NET_X + 160 && tb.vx < -140)) : (tb.x > NET_X + 20 || (tb.x > NET_X - 160 && tb.vx > 140));
+    const frontSlot = idx === 1 || idx === 2, midHalf = isLeft ? (WALL_L + NET_X) / 2 : (NET_X + WALL_R) / 2;
+    let chase = false;
+    if (onMySide) {
+      const ds = Math.abs(ai.x - predX), dm = mate ? Math.abs(mate.x - predX) : 9999;
+      chase = mate && mate.isHuman ? (ds + 80 < dm || (ds < 360 && dm > 480)) : (ds <= dm + (frontSlot && (isLeft ? predX > midHalf : predX < midHalf) ? 90 : -90));
+    }
+    let homeX = mate && mate.isHuman ? (isLeft ? (mate.x > midHalf ? WALL_L + 420 : NET_X - 460) : (mate.x < midHalf ? WALL_R - 420 : NET_X + 460))
+      : (isLeft ? (frontSlot ? NET_X - 480 : WALL_L + 420) : (frontSlot ? NET_X + 480 : WALL_R - 420));
+    let desX = chase && aiRecoveryTimer[idx] <= 0.04 ? predX + (isLeft ? -28 : 28) + (confused ? Math.sin(nowSec * 7.5 + idx) * 240 : Math.sin(nowSec * 2.1 + idx) * 55) : homeX;
+    desX = Math.max(isLeft ? WALL_L + 56 : NET_X + 78, Math.min(isLeft ? NET_X - 78 : WALL_R - 56, desX));
+    if (ai.x < desX - 38) inp.right = true; else if (ai.x > desX + 38) inp.left = true;
+    const dx = tb.x - ai.x, dist = Math.hypot(dx, tb.y - ai.y);
+    if (ai.onGround && !confused && aiRecoveryTimer[idx] <= 0 && chase && dist < 175 && tb.y < GROUND_Y - 190 && tb.y > 210 && Math.sin(nowSec * 4.2 + idx) > 0.12) inp.jump = true;
+    if (dist < 155 && !confused && aiRecoveryTimer[idx] <= 0) {
+      inp.shootHold = true;
+      if (isLeft && dx < -42) { inp.right = true; inp.left = false; } else if (!isLeft && dx > 42) { inp.left = true; inp.right = false; }
+      if (dist < 92) { inp.shootHold = false; aiRecoveryTimer[idx] = 0.30; }
+    }
+    if (Math.random() < dt * 0.38) {
+      for (let ci = 0; ci < ai.cards.length; ci++) {
+        const c = ai.cards[ci]; if (c.used) continue;
+        if ((c.id === 'powerShot' && dist < 155) || (c.id === 'slowBall' && onMySide) || (c.id === 'raiseNet' && !onMySide) || (c.id === 'speed' && Math.abs(ai.x - desX) > 320)) { activatePowerCard(idx, ci); break; }
+      }
+    }
+    return inp;
+  }
+
+  function scorePoint(winTeam) {
+    scores[winTeam]++; serveSide = winTeam === 0 ? 1 : 0; emitSFX('point'); triggerShake(7, 0.2);
+    if (scores[0] === 7 && scores[1] === 7 && targetScore === 8) { targetScore = 9; showBanner('تعادل 7 - 7! الحسم من 9 🔥', 1700); }
+    else if (scores[winTeam] >= targetScore) { matchOver = true; emitSFX('victory'); showMatchOverModal(winTeam, scores[0], scores[1]); }
+    else showBanner(`نقطة لـ ${winTeam === 0 ? 'الفريق الأزرق' : 'الفريق الذهبي'}!`, 850);
+    pointResetTimer = 0.85; updateHUD(true);
+  }
+
+  function updatePhysics(rawDt) {
+    const cr = Math.min(0.032, rawDt), pDt = cr * (PLAYER_SPEED_LEVELS[config.speed] || 0.78), bDt = cr * (BALL_SPEED_LEVELS[config.speed] || 0.62);
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - rawDt);
+    netRaise = [Math.max(0, netRaise[0] - rawDt), Math.max(0, netRaise[1] - rawDt)];
+    slowBallTimer = [Math.max(0, slowBallTimer[0] - rawDt), Math.max(0, slowBallTimer[1] - rawDt)];
+    heavyDropTimer = [Math.max(0, heavyDropTimer[0] - rawDt), Math.max(0, heavyDropTimer[1] - rawDt)];
+    if (invisTimer > 0) invisTimer = Math.max(0, invisTimer - rawDt);
+    if (splitTimer > 0) { splitTimer = Math.max(0, splitTimer - rawDt); if (splitTimer === 0 && balls.length > 1) balls = balls.filter(b => !b.isClone); }
+    for (let i = particles.length - 1; i >= 0; i--) { const pt = particles[i]; pt.x += pt.vx * bDt; pt.y += pt.vy * bDt; pt.vy += 580 * bDt; pt.life -= rawDt; if (pt.life <= 0) particles.splice(i, 1); }
+    for (let i = shockwaves.length - 1; i >= 0; i--) { const sw = shockwaves[i]; sw.life -= rawDt; sw.r += (sw.maxR - sw.r) * Math.min(1, rawDt * 15); if (sw.life <= 0) shockwaves.splice(i, 1); }
+    if (matchOver) return;
+    if (pointResetTimer > 0) { pointResetTimer -= rawDt; if (pointResetTimer <= 0) resetPositionsForServe(); return; }
+
+    const inputs = players.map((p, i) => !p.isHuman ? getAIInput(i, rawDt) : (i === mySlot ? localInput : (remoteInputs[i] || { left: false, right: false, jump: false, shootHold: false })));
+    for (let i = 0; i < 4; i++) {
+      const p = players[i], inp = inputs[i];
+      if (p.speedTimer > 0) p.speedTimer = Math.max(0, p.speedTimer - rawDt);
+      if (p.kickTimer > 0) p.kickTimer = Math.max(0, p.kickTimer - rawDt);
+      if (jumpBuffer[i] > 0) jumpBuffer[i] = Math.max(0, jumpBuffer[i] - rawDt);
+      coyoteTimer[i] = p.onGround ? 0.11 : Math.max(0, coyoteTimer[i] - rawDt);
+      if (inp.jump) jumpBuffer[i] = 0.20;
+      const ms = 620 * (!p.isHuman ? 0.88 : 1) * (p.speedTimer > 0 ? 1.5 : 1);
+      let tvx = (inp.right ? ms : 0) - (inp.left ? ms : 0);
+      if (tvx !== 0) { if (Math.sign(p.vx) !== Math.sign(tvx)) p.vx = tvx * 0.72; p.vx += (tvx - p.vx) * Math.min(1, rawDt * 26); }
+      else { p.vx *= Math.max(0, 1 - rawDt * 26); if (Math.abs(p.vx) < 8) p.vx = 0; }
+      if (jumpBuffer[i] > 0 && (p.onGround || coyoteTimer[i] > 0)) {
+        jumpBuffer[i] = coyoteTimer[i] = 0; p.vy = -1140 * (p.superJump ? 1.36 : 1); p.onGround = false;
+        if (p.superJump) { p.superJump = false; spawnParticles(p.x, p.y + BOOT_CAPSULE_R, '#eab308', 14); addShockwave(p.x, GROUND_Y, '#eab308', 62); }
+        emitSFX('jump');
+      }
+      const jp = inp.shootHold && !wasShootHold[i], jr = !inp.shootHold && wasShootHold[i];
+      if (inp.shootHold && !shotFiredThisPress[i]) {
+        shootCharge[i] = Math.min(1, shootCharge[i] + rawDt * (p.onGround ? 2.35 : 2.95));
+        if (jp) {
+          for (const b of balls) {
+            const { cx, cy } = getBootClosest(p, b.x), bh = (p.team === 0 && b.x < p.x - 50) || (p.team === 1 && b.x > p.x + 50), pf = (p.team === 0 && inp.right) || (p.team === 1 && inp.left);
+            if (Math.hypot(b.x - cx, b.y - cy) < BOOT_CAPSULE_R + BALL_R + 54 && (!bh || pf)) { p.kickGrade = 1; p.kickTimer = p.kickDuration; shotFiredThisPress[i] = true; shootCharge[i] = 0; executeBootKick(p, b, inp, bh); break; }
+          }
+        }
+      } else if (!inp.shootHold) {
+        if (jr && !shotFiredThisPress[i]) { p.kickGrade = shootCharge[i] >= 0.64 ? 3 : shootCharge[i] >= 0.24 ? 2 : 1; p.kickTimer = p.kickDuration; p.kickBack = false; }
+        shootCharge[i] = 0; shotFiredThisPress[i] = false;
+      }
+      wasShootHold[i] = inp.shootHold;
+      p.vy += (p.vy > 0 ? 2850 * 1.12 : 2850) * pDt; p.x += p.vx * pDt; p.y += p.vy * pDt;
+      if (p.y >= BOOT_Y_REST) { p.y = BOOT_Y_REST; p.vy = 0; p.onGround = true; } else p.onGround = false;
+      if (p.y < CEIL_Y + BOOT_CAPSULE_R) { p.y = CEIL_Y + BOOT_CAPSULE_R; p.vy = 0; }
+      clampPlayerX(p);
+    }
+    updateChargeMeterDOM(shootCharge[mySlot] || 0);
+
+    const subDt = bDt / 10;
+    for (const b of balls) {
+      b.bounceCooldown = Math.max(0, b.bounceCooldown - rawDt); b.wallCooldown = Math.max(0, b.wallCooldown - rawDt);
+      b.netCooldown = Math.max(0, b.netCooldown - rawDt); b.powerGlow = Math.max(0, b.powerGlow - rawDt);
+      for (let step = 0; step < 10; step++) {
+        const px = b.x, py = b.y, inL = b.x < NET_X;
+        const slow = inL ? (slowBallTimer[0] > 0 && (b.lastShooter !== 0 || b.vx <= 60)) : (slowBallTimer[1] > 0 && (b.lastShooter !== 1 || b.vx >= -60));
+        const heavy = inL ? heavyDropTimer[1] > 0 : heavyDropTimer[0] > 0;
+        const edt = subDt * (slow ? 0.42 : 1);
+        b.vy += BALL_GRAV * (heavy ? (b.vy > -60 ? 2.45 : 1.25) : 1) * edt; b.x += b.vx * edt; b.y += b.vy * edt; b.rot += b.vx * edt * 0.015;
+        if (b.y - BALL_R < CEIL_Y) { b.y = CEIL_Y + BALL_R; b.vy = Math.abs(b.vy) * 0.9; }
+        if (b.x - BALL_R < WALL_L) { b.x = WALL_L + BALL_R; b.vx = Math.abs(b.vx) * WALL_RESTITUTION; b.vy *= 0.98; onBallSavedByWallOrNet(b); if (b.wallCooldown <= 0) { b.wallCooldown = 0.06; emitSFX('bounceWall'); } }
+        else if (b.x + BALL_R > WALL_R) { b.x = WALL_R - BALL_R; b.vx = -Math.abs(b.vx) * WALL_RESTITUTION; b.vy *= 0.98; onBallSavedByWallOrNet(b); if (b.wallCooldown <= 0) { b.wallCooldown = 0.06; emitSFX('bounceWall'); } }
+
+        const nty = GROUND_Y - NET_H, netL = NET_X - NET_W / 2 - BALL_R, netR = NET_X + NET_W / 2 + BALL_R, stY = GROUND_Y - 410;
+        if (netRaise[0] > 0 && (b.vx < 0 || px > NET_X) && ((px >= NET_X && b.x <= NET_X + 16 + BALL_R) || (Math.abs(b.x - NET_X) < 16 + BALL_R && b.vx < 0)) && b.y + BALL_R > stY && b.y < nty + 10) {
+          b.x = NET_X + 16 + BALL_R + 1; b.vx = Math.max(580, Math.abs(b.vx) * 0.96); onBallSavedByWallOrNet(b); if (b.netCooldown <= 0) { b.netCooldown = 0.06; emitSFX('bounceNet'); }
+        } else if (netRaise[1] > 0 && (b.vx > 0 || px < NET_X) && ((px <= NET_X && b.x >= NET_X - 16 - BALL_R) || (Math.abs(b.x - NET_X) < 16 + BALL_R && b.vx > 0)) && b.y + BALL_R > stY && b.y < nty + 10) {
+          b.x = NET_X - 16 - BALL_R - 1; b.vx = -Math.max(580, Math.abs(b.vx) * 0.96); onBallSavedByWallOrNet(b); if (b.netCooldown <= 0) { b.netCooldown = 0.06; emitSFX('bounceNet'); }
+        } else if ((b.x >= netL && b.x <= netR && b.y + BALL_R > nty) || (px !== b.x && ((px < NET_X && b.x >= NET_X) || (px > NET_X && b.x <= NET_X)) && (py + (b.y - py) * ((NET_X - px) / (b.x - px))) + BALL_R > nty)) {
+          if (py + BALL_R <= nty + 12 && b.vy > 0) { b.y = nty - BALL_R - 0.5; b.vy = -Math.abs(b.vy) * 0.72; b.vx *= 0.95; }
+          else { if (px <= NET_X) { b.x = netL - 1; b.vx = -Math.max(260, Math.abs(b.vx) * 0.8); } else { b.x = netR + 1; b.vx = Math.max(260, Math.abs(b.vx) * 0.8); } b.vy *= 0.9; }
+          onBallSavedByWallOrNet(b); if (b.netCooldown <= 0) { b.netCooldown = 0.06; emitSFX('bounceNet'); }
+        }
+
+        for (let i = 0; i < 4; i++) {
+          const p = players[i], inp = inputs[i], { cx, cy } = getBootClosest(p, b.x), dx = b.x - cx, dy = b.y - cy, dist = Math.hypot(dx, dy);
+          const bh = (p.team === 0 && b.x < p.x - 50) || (p.team === 1 && b.x > p.x + 50), pf = (p.team === 0 && inp.right) || (p.team === 1 && inp.left), canS = !bh || pf;
+          if (inp.shootHold && !shotFiredThisPress[i] && dist < BOOT_CAPSULE_R + BALL_R + 30 && canS) { p.kickGrade = shootCharge[i] >= 0.64 ? 3 : shootCharge[i] >= 0.24 ? 2 : 1; p.kickTimer = p.kickDuration; shotFiredThisPress[i] = true; shootCharge[i] = 0; executeBootKick(p, b, inp, bh); continue; }
+          if (p.kickTimer > 0 && dist < BOOT_CAPSULE_R + BALL_R + 62 && canS) { executeBootKick(p, b, inp, bh); continue; }
+          const md = BOOT_CAPSULE_R + BALL_R;
+          if (dist < md && dist > 0.001) {
+            const nx = dx / dist, ny = dy / dist; b.x = cx + nx * (md + 1); b.y = cy + ny * (md + 1); clampBallToSide(b, p.team);
+            const dot = (b.vx - p.vx) * nx + (b.vy - p.vy) * ny;
+            if (dot < 0) { b.vx -= 1.96 * dot * nx - p.vx * 0.48; b.vy = Math.min(b.vy - 1.96 * dot * ny, -420); const mg = Math.hypot(b.vx, b.vy); if (mg < 760 && mg > 1) { b.vx = (b.vx / mg) * 760; b.vy = Math.min(-380, (b.vy / mg) * 760); } b.lastShooter = p.team; emitSFX('kick', 1); }
+          }
+        }
+
+        if (b.y + BALL_R >= GROUND_Y) {
+          b.y = GROUND_Y - BALL_R; const hf = b.x < NET_X ? heavyDropTimer[1] > 0 : heavyDropTimer[0] > 0;
+          b.vy = hf ? Math.max(-380, -Math.abs(b.vy) * 0.30) : Math.max(-960, -Math.abs(b.vy) * FLOOR_RESTITUTION);
+          if (Math.abs(b.vy) < (hf ? 150 : 340)) b.vy = hf ? -165 : -360; b.vx *= hf ? 0.86 : 0.97;
+          if (b.bounceCooldown <= 0) {
+            b.bounceCooldown = 0.065; emitSFX('bounceFloor'); spawnParticles(b.x, GROUND_Y, hf ? '#e11d48' : '#fff', 6);
+            if (b.x < NET_X) { b.bouncesL++; b.sideTouchesL++; b.bouncesR = b.sideTouchesR = 0; if (b.bouncesL >= 2 || b.sideTouchesL >= 3) { scorePoint(1); return; } }
+            else { b.bouncesR++; b.sideTouchesR++; b.bouncesL = b.sideTouchesL = 0; if (b.bouncesR >= 2 || b.sideTouchesR >= 3) { scorePoint(0); return; } }
+          }
+        }
+      }
+    }
+  }
+
+  function applyGuestState(st) {
+    if (!players.length) return;
+    st.p.forEach((sp, i) => { Object.assign(players[i], { x: sp.x, y: sp.y, vx: sp.vx, kickTimer: sp.kickTimer, kickGrade: sp.kickGrade, speedTimer: sp.speedTimer, superShoot: sp.superShoot, superJump: sp.superJump }); sp.used.forEach((u, ci) => { if (players[i].cards[ci]) players[i].cards[ci].used = u; }); });
+    balls = st.b.map(sb => ({ x: sb.x, y: sb.y, vx: sb.vx || 0, vy: sb.vy || 0, rot: sb.rot, bouncesL: sb.bouncesL, bouncesR: sb.bouncesR, sideTouchesL: sb.stL || 0, sideTouchesR: sb.stR || 0, bounceCooldown: 0, wallCooldown: 0, netCooldown: 0, lastShooter: sb.ls ?? -1, isClone: sb.isClone, powerGlow: sb.powerGlow || 0 }));
+    scores = st.s; targetScore = st.t; netRaise = st.nr; slowBallTimer = st.sb; heavyDropTimer = st.hd; invisTimer = st.inv; invisTeam = st.invT; splitTimer = st.sp; pointResetTimer = st.pr; matchOver = st.mo;
+    if (st.s[0] !== guestPrevScores[0] || st.s[1] !== guestPrevScores[1]) {
+      if (st.s[0] === 7 && st.s[1] === 7) showBanner('تعادل 7 - 7! الحسم من 9 🔥', 1700);
+      else if (!st.mo) showBanner(`نقطة لـ ${st.s[0] > guestPrevScores[0] ? 'الفريق الأزرق' : 'الفريق الذهبي'}!`, 850);
+      guestPrevScores = [st.s[0], st.s[1]];
+    }
+    if (st.mo && !guestMatchOver) { guestMatchOver = true; showMatchOverModal(st.s[0] > st.s[1] ? 0 : 1, st.s[0], st.s[1]); }
+    updateHUD();
+  }
+
+  function renderGame(rawDt) {
+    const theme = COURT_STYLES[config.court] || COURT_STYLES[0], nt = NET_STYLES[config.net] || NET_STYLES[0], myP = players[mySlot] || players[0], myTeam = myP ? myP.team : 0;
+    if (cachedCourtIdx !== config.court || !arenaCacheCanvas) buildArenaCache(config.court);
+    ctx.save(); ctx.scale(dpr, dpr);
+    const isP = viewH > viewW, isCL = !isP && viewH <= 560, topP = isCL ? 42 : 54, botP = isCL ? 70 : isP ? 105 : 96, PLAY_H = GROUND_Y + 40;
+    const availW = Math.max(200, viewW - 10), availH = Math.max(150, viewH - topP - botP);
+    let tSpan = WORLD_W, tCx = WORLD_W / 2;
+    if (cameraMode === 'smart' && myP && balls[0]) {
+      const mn = Math.min(myP.x - 300, balls[0].x - 340), mx = Math.max(myP.x + 300, balls[0].x + 340);
+      tSpan = Math.max(2200, Math.min(WORLD_W, (mx - mn) * 1.06)); tCx = Math.max(tSpan / 2, Math.min(WORLD_W - tSpan / 2, (mn + mx) / 2));
+    }
+    const sm = Math.min(1, rawDt * 7.5); cam.spanW += (tSpan - cam.spanW) * sm; cam.centerX += (tCx - cam.centerX) * sm;
+    cam.centerX = Math.max(cam.spanW / 2, Math.min(WORLD_W - cam.spanW / 2, cam.centerX));
+    const scale = Math.min(availW / cam.spanW, availH / PLAY_H), offX = (viewW - cam.spanW * scale) / 2 - (cam.centerX - cam.spanW / 2) * scale;
+    const offY = isP ? topP + Math.max(8, (availH - PLAY_H * scale) * 0.42) : topP + (availH - PLAY_H * scale) / 2;
+    ctx.fillStyle = theme.sky1; ctx.fillRect(0, 0, viewW, Math.max(0, offY + GROUND_Y * scale));
+    ctx.fillStyle = theme.floor2; ctx.fillRect(0, offY + GROUND_Y * scale, viewW, Math.max(0, viewH - (offY + GROUND_Y * scale)));
+    ctx.translate(offX + (shakeTime > 0 ? (Math.random() - 0.5) * shakeMag * 2 : 0), offY + (shakeTime > 0 ? (Math.random() - 0.5) * shakeMag * 2 : 0));
+    ctx.scale(scale, scale);
+    ctx.drawImage(arenaCacheCanvas, 0, 0);
+
+    const topY = GROUND_Y - NET_H;
+    if (netRaise[0] > 0 || netRaise[1] > 0) { ctx.fillStyle = 'rgba(239,68,68,0.34)'; ctx.fillRect(NET_X - 12, GROUND_Y - 410, 24, topY - (GROUND_Y - 410)); ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = 3; ctx.strokeRect(NET_X - 12, GROUND_Y - 410, 24, topY - (GROUND_Y - 410)); }
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(NET_X - NET_W / 2, topY, NET_W, NET_H);
+    ctx.strokeStyle = nt.mesh; ctx.lineWidth = 1.8; ctx.beginPath(); for (let y = topY + 12; y < GROUND_Y; y += 12) { ctx.moveTo(NET_X - NET_W / 2, y); ctx.lineTo(NET_X + NET_W / 2, y); } ctx.stroke();
+    ctx.fillStyle = nt.post; ctx.fillRect(NET_X - 5, topY - 4, 10, NET_H + 10); ctx.fillStyle = nt.tape; ctx.fillRect(NET_X - NET_W / 2 - 4, topY - 6, NET_W + 8, 13);
+
+    players.forEach(p => {
+      const dir = p.team === 0 ? 1 : -1, isMe = p.idx === mySlot;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(p.x, GROUND_Y + 4, 50, 10, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.translate(p.x, p.y);
+      ctx.font = isMe ? '900 15px Cairo' : '700 13px Cairo'; ctx.textAlign = 'center';
+      const lbl = isMe ? `▼ ${p.name}` : p.name; ctx.fillStyle = 'rgba(5,10,24,0.72)';
+      const tw = Math.min(140, Math.max(54, ctx.measureText(lbl).width + 14)); drawRoundRectPath(ctx, -tw / 2, -68, tw, 21, 7); ctx.fill();
+      ctx.fillStyle = isMe ? '#00e676' : (p.team === 0 ? '#00e5ff' : '#ffc400'); ctx.fillText(lbl, 0, -53);
+      ctx.scale(dir * BOOT_SCALE, BOOT_SCALE);
+      let rot = p.vx * 0.00024; if (p.kickTimer > 0) { const s = Math.sin((1 - p.kickTimer / p.kickDuration) * Math.PI); rot = p.kickBack ? s * 0.65 : -s * 0.72; }
+      ctx.rotate(rot); ctx.drawImage(getBootSprite(p.bootStyle), -BOOT_SPRITE_OX, -BOOT_SPRITE_OY); ctx.restore();
+    });
+
+    balls.forEach(b => {
+      ctx.save(); ctx.globalAlpha = invisTimer > 0 ? (invisTeam !== myTeam ? 0.04 : 0.35) : 1;
+      ctx.translate(b.x, b.y); ctx.rotate(b.rot);
+      const sp = getBallSprite(config.ball, b.isClone); ctx.drawImage(sp, -sp.width / 2, -sp.height / 2); ctx.restore();
+    });
+    particles.forEach(pt => { ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife); ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill(); });
+    ctx.globalAlpha = 1; ctx.restore();
+  }
+
+  function beginMatch() {
+    clearAllInputs(); document.getElementById('gameOverBox').style.display = 'none'; document.getElementById('bannerText').style.display = 'none';
+    guestPrevScores = [0, 0]; guestMatchOver = false; lastHudKey = ''; lastChargePct = -1;
+    players = roster.map((r, i) => ({ idx: i, team: r.team, name: r.name, bootStyle: r.boot, isHuman: r.isHuman, x: SLOT_SPAWN_X[i], y: BOOT_Y_REST, vx: 0, vy: 0, onGround: true, kickTimer: 0, kickDuration: 0.26, kickGrade: 1, kickBack: false, cards: r.cards.map(id => ({ id, used: false })), speedTimer: 0, superShoot: false, superJump: false }));
+    scores = [0, 0]; targetScore = 8; matchOver = false; pointResetTimer = 0; serveSide = 0;
+    netRaise = [0, 0]; slowBallTimer = [0, 0]; heavyDropTimer = [0, 0]; invisTimer = 0; invisTeam = -1; splitTimer = 0;
+    particles = []; shockwaves = []; shakeTime = 0; shakeMag = 0;
+    cam.centerX = SLOT_SPAWN_X[mySlot] < NET_X ? 1100 : WORLD_W - 1100; cam.spanW = 2500;
+    resetPositionsForServe(); showScreen('game'); resizeGameCanvas();
+    gameRunning = true; let lastFT = performance.now(), nsa = 0;
+    if (gameRafId) cancelAnimationFrame(gameRafId);
+    const loop = now => {
+      if (!gameRunning) return;
+      const rdt = Math.min(0.05, Math.max(0.001, (now - lastFT) / 1000)); lastFT = now;
+      if (mode !== 'guest') {
+        updatePhysics(rdt);
+        if (mode === 'host') {
+          nsa += rdt;
+          if (nsa >= 0.031) {
+            nsa = 0;
+            broadcastHost({
+              type: 'state',
+              state: {
+                p: players.map(p => ({ x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), kickTimer: p.kickTimer, kickGrade: p.kickGrade, speedTimer: p.speedTimer, superShoot: p.superShoot, superJump: p.superJump, used: p.cards.map(c => c.used) })),
+                b: balls.map(b => ({ x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), rot: Number(b.rot.toFixed(2)), bouncesL: b.bouncesL, bouncesR: b.bouncesR, stL: b.sideTouchesL, stR: b.sideTouchesR, ls: b.lastShooter, isClone: b.isClone, powerGlow: b.powerGlow })),
+                s: scores, t: targetScore, nr: netRaise, sb: slowBallTimer, hd: heavyDropTimer, inv: invisTimer, invT: invisTeam, sp: splitTimer, mo: matchOver, pr: pointResetTimer,
+              },
+            });
+          }
+        }
+      } else {
+        shootCharge[mySlot] = localInput.shootHold ? Math.min(1, (shootCharge[mySlot] || 0) + rdt * 2.35) : 0;
+        updateChargeMeterDOM(shootCharge[mySlot]);
+      }
+      renderGame(rdt); gameRafId = requestAnimationFrame(loop);
+    };
+    gameRafId = requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>
