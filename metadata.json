@@ -1,0 +1,6 @@
+{
+  "name": "TALL BALL",
+  "description": "لعبة بادل وكرة قدم سريعة ومضيئة بأسلوب هيد بول مع لعب فردي وزوجي أونلاين مستقر عبر PeerJS، وعجلة قوى خارقة، وخلفية ظل متحركة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+:root {
+  --bg-dark: #050a18;
+  --panel: rgba(9, 15, 34, 0.78);
+  --border: rgba(255, 255, 255, 0.14);
+  --accent: #00e5ff;
+  --gold: #ffc400;
+  --pink: #ff2e7e;
+  --green: #00e676;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-dark);
+  color: #f8fafc;
+  font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+}
+
+body {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.font-display {
+  font-family: 'Barlow Condensed', 'Cairo', system-ui, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.touch-none-area {
+  touch-action: none;
+}
+
+.scroll-y-touch {
+  overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.menu-glass {
+  background: rgba(8, 14, 30, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.ctrl-btn-game {
+  transition: transform 60ms ease, background-color 80ms ease, border-color 80ms ease;
+}
+
+.ctrl-btn-game.pressed {
+  transform: scale(0.91);
+  background: rgba(0, 229, 255, 0.48) !important;
+  border-color: #00e5ff !important;
+  box-shadow: 0 0 20px rgba(0, 229, 255, 0.55);
+}
+
+.ctrl-btn-game.jump-btn.pressed {
+  background: rgba(0, 230, 118, 0.48) !important;
+  border-color: #00e676 !important;
+  box-shadow: 0 0 20px rgba(0, 230, 118, 0.55);
+}
+
+.ctrl-btn-game.shoot-btn.pressed {
+  background: rgba(255, 196, 0, 0.42) !important;
+  border-color: #ffc400 !important;
+  box-shadow: 0 0 22px rgba(255, 196, 0, 0.52);
+}
+
+@media (max-width: 680px) and (orientation: portrait) {
+  .tb-bottom-powers {
+    flex-direction: column;
+    gap: 4px;
+    bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .tb-bottom-card {
+    padding: 2px 10px !important;
+    font-size: 15px !important;
+    border-radius: 10px !important;
+    min-width: 44px;
+    height: 28px;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .tb-ctrl-btn {
+    width: 54px !important;
+    height: 46px !important;
+    border-radius: 13px !important;
+    font-size: 17px !important;
+  }
+  .tb-shoot-btn {
+    width: 66px !important;
+  }
+  .tb-bottom-card {
+    height: 40px !important;
+    padding: 4px 10px !important;
+  }
+}
+
+@media (max-height: 410px) and (orientation: landscape) {
+  .tb-ctrl-btn {
+    width: 50px !important;
+    height: 42px !important;
+  }
+  .tb-shoot-btn {
+    width: 58px !important;
+  }
+  .tb-ctrl-lbl {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
